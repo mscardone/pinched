@@ -1,0 +1,1353 @@
+/*
+ * Pinched scene: placeholder artwork and motion.
+ *
+ * This file follows the contract in docs/SCENE_BRIEF.md. It is a classic
+ * script that defines window.PinchedScene with version, mount, draw and poses.
+ * mount() builds every SVG element once. draw() only changes attributes, and
+ * the picture depends on the state alone: no timers, no clock, no random
+ * numbers, and no memory of earlier frames.
+ *
+ * Optional test hook: any closed <path> marked data-part="bone" is tested by
+ * tests/check.html for overlap with bones that carry a different data-bone
+ * name. A scene without that mark still passes; the check is then reported as
+ * skipped.
+ */
+(function () {
+  "use strict";
+
+  var NS = "http://www.w3.org/2000/svg";
+  var LEVELS = ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"];
+  var POSES = ["stand", "sit", "bend", "lift", "hinge", "walk", "supine",
+               "prone", "elbows", "pressup", "backbend"];
+  var TOOLS = ["none", "injection", "surgery"];
+  var LABELS = ["full", "few", "none"];
+  var LAB = 13.5;   /* size of the anatomy labels, in view units */
+  var FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+
+  var COL = {
+    bone: "url(#pinched-bone)", boneLine: "#b39a68", boneGhost: "#efe2c4",
+    ann: "#aebccb", annLine: "#6c8399", nuc: "#c4e6df", nucLine: "#4f9d92",
+    sac: "#edf2f5", sacLine: "#8799a4", cord: "#f3e4a4", cordLine: "#bfa040",
+    nerve: "#f1d672", nerveLine: "#b3922c", nerveLit: "#ffd23f",
+    red: "#c8402f", redDark: "#8e2417", teal: "#145C60", tealDark: "#0e4548",
+    sea: "#A7CEC7", ink: "#1f2b2b", muted: "#55625f", tear: "#34434f",
+    med: "#8fc7e8", medLine: "#3f86b5", steel: "#46555a"
+  };
+
+  /* ---------- small helpers ---------- */
+
+  function rad(d) { return d * Math.PI / 180; }
+  function deg(r) { return r * 180 / Math.PI; }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function sstep(a, b, x) {
+    var u = clamp((x - a) / (b - a), 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+  function n2(v) { return Math.round(v * 100) / 100; }
+  function pt(p) { return n2(p[0]) + " " + n2(p[1]); }
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1]]; }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
+  function mul(a, k) { return [a[0] * k, a[1] * k]; }
+  function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+  function mix(a, b, k) { return [lerp(a[0], b[0], k), lerp(a[1], b[1], k)]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1]; }
+  function len(a) { return Math.sqrt(a[0] * a[0] + a[1] * a[1]); }
+  function dist(a, b) { return len(sub(a, b)); }
+  function unit(a) { var l = len(a) || 1; return [a[0] / l, a[1] / l]; }
+  function along(p, d, k) { return [p[0] + d[0] * k, p[1] + d[1] * k]; }
+
+  function E(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag), k;
+    if (attrs) { for (k in attrs) { e.setAttribute(k, attrs[k]); } }
+    if (parent) { parent.appendChild(e); }
+    return e;
+  }
+  /* Set an attribute only when its value changed, to keep the DOM quiet. */
+  function A(e, k, v) {
+    var c = e._c || (e._c = {});
+    if (c[k] !== v) { c[k] = v; e.setAttribute(k, v); }
+  }
+  function op(e, v) { A(e, "opacity", n2(clamp(v, 0, 1))); }
+  function xf(e, x, y, rotDeg) {
+    A(e, "transform", "translate(" + n2(x) + " " + n2(y) + ")" +
+      (rotDeg ? " rotate(" + n2(rotDeg) + ")" : ""));
+  }
+  function ell(e, c, rx, ry, rotDeg) {
+    xf(e, c[0], c[1], rotDeg || 0);
+    A(e, "rx", n2(Math.max(0, rx)));
+    A(e, "ry", n2(Math.max(0, ry)));
+  }
+  function line(e, a, b) {
+    A(e, "x1", n2(a[0])); A(e, "y1", n2(a[1]));
+    A(e, "x2", n2(b[0])); A(e, "y2", n2(b[1]));
+  }
+
+  /* Catmull-Rom curve through points, as cubic Bezier commands after pts[0]. */
+  function crSegs(pts) {
+    var n = pts.length, d = "", i, p0, p1, p2, p3;
+    for (i = 0; i < n - 1; i++) {
+      p0 = pts[i > 0 ? i - 1 : 0]; p1 = pts[i]; p2 = pts[i + 1];
+      p3 = pts[i + 2 < n ? i + 2 : n - 1];
+      d += "C" + n2(p1[0] + (p2[0] - p0[0]) / 6) + " " + n2(p1[1] + (p2[1] - p0[1]) / 6) + " " +
+           n2(p2[0] - (p3[0] - p1[0]) / 6) + " " + n2(p2[1] - (p3[1] - p1[1]) / 6) + " " + pt(p2);
+    }
+    return d;
+  }
+  function smooth(pts) { return "M" + pt(pts[0]) + crSegs(pts); }
+  function smoothClosed(pts) {
+    var n = pts.length, d = "M" + pt(pts[0]), i, p0, p1, p2, p3;
+    for (i = 0; i < n; i++) {
+      p0 = pts[(i - 1 + n) % n]; p1 = pts[i]; p2 = pts[(i + 1) % n]; p3 = pts[(i + 2) % n];
+      d += "C" + n2(p1[0] + (p2[0] - p0[0]) / 6) + " " + n2(p1[1] + (p2[1] - p0[1]) / 6) + " " +
+           n2(p2[0] - (p3[0] - p1[0]) / 6) + " " + n2(p2[1] - (p3[1] - p1[1]) / 6) + " " + pt(p2);
+    }
+    return d + "Z";
+  }
+  function polyD(pts) {
+    var d = "M" + pt(pts[0]), i;
+    for (i = 1; i < pts.length; i++) { d += "L" + pt(pts[i]); }
+    return d;
+  }
+  /* Sample a Catmull-Rom curve into a polyline, with cumulative lengths. */
+  function sampleCurve(pts, per) {
+    var out = [pts[0]], n = pts.length, i, s, t, p0, p1, p2, p3, t2, t3;
+    for (i = 0; i < n - 1; i++) {
+      p0 = pts[i > 0 ? i - 1 : 0]; p1 = pts[i]; p2 = pts[i + 1];
+      p3 = pts[i + 2 < n ? i + 2 : n - 1];
+      for (s = 1; s <= per; s++) {
+        t = s / per; t2 = t * t; t3 = t2 * t;
+        out.push([
+          0.5 * (2 * p1[0] + (p2[0] - p0[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (3 * p1[0] - p0[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (p2[1] - p0[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * t3)
+        ]);
+      }
+    }
+    return out;
+  }
+  function cumLen(poly) {
+    var c = [0], i;
+    for (i = 1; i < poly.length; i++) { c.push(c[i - 1] + dist(poly[i], poly[i - 1])); }
+    return c;
+  }
+  function pointAt(poly, cum, d) {
+    var total = cum[cum.length - 1], i = 1, k;
+    d = clamp(d, 0, total);
+    while (i < cum.length - 1 && cum[i] < d) { i++; }
+    k = cum[i] - cum[i - 1];
+    return mix(poly[i - 1], poly[i], k > 0 ? (d - cum[i - 1]) / k : 0);
+  }
+  /* The part of a polyline from its start up to a fraction of its length. */
+  function partial(poly, cum, frac) {
+    var total = cum[cum.length - 1], d = clamp(frac, 0, 1) * total, out = [poly[0]], i, k;
+    for (i = 1; i < poly.length; i++) {
+      if (cum[i] <= d) { out.push(poly[i]); }
+      else {
+        k = cum[i] - cum[i - 1];
+        out.push(mix(poly[i - 1], poly[i], k > 0 ? (d - cum[i - 1]) / k : 0));
+        break;
+      }
+    }
+    if (out.length < 2) { out.push(poly[0]); }
+    return out;
+  }
+
+  function label(parent, text, opts) {
+    opts = opts || {};
+    var e = E("text", {
+      "font-family": FONT, "font-size": opts.size || LAB,
+      "font-weight": opts.weight || 600, fill: opts.fill || COL.ink,
+      stroke: "#fff", "stroke-width": 3.2, "stroke-linejoin": "round",
+      "paint-order": "stroke", "text-anchor": opts.anchor || "start",
+      "pointer-events": "none"
+    }, parent);
+    e.textContent = text;
+    return e;
+  }
+  function leader(parent) {
+    return E("line", { stroke: COL.muted, "stroke-width": 0.9, "stroke-linecap": "round" }, parent);
+  }
+  function textW(s, size) { return s.length * (size || LAB) * 0.56; }
+
+  function reset(svg, viewBox) {
+    while (svg.firstChild) { svg.removeChild(svg.firstChild); }
+    svg.setAttribute("viewBox", viewBox);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  }
+  function gradient(defs, id, x1, y1, x2, y2, stops) {
+    var g = E("linearGradient", { id: id, x1: x1, y1: y1, x2: x2, y2: y2 }, defs), i;
+    for (i = 0; i < stops.length; i++) {
+      E("stop", { offset: stops[i][0], "stop-color": stops[i][1] }, g);
+    }
+  }
+  function dotPattern(defs, id) {
+    var p = E("pattern", { id: id, width: 5, height: 5, patternUnits: "userSpaceOnUse" }, defs);
+    E("circle", { cx: 1.3, cy: 1.3, r: 0.95, fill: COL.redDark }, p);
+    E("circle", { cx: 3.8, cy: 3.8, r: 0.95, fill: COL.redDark }, p);
+  }
+
+  /* ---------- state ---------- */
+
+  function num(v, d, lo, hi) {
+    return (typeof v === "number" && isFinite(v)) ? clamp(v, lo, hi) : d;
+  }
+  function pick(v, list, d) { return list.indexOf(v) >= 0 ? v : d; }
+
+  function normalize(s) {
+    s = s || {};
+    var o = {
+      level: pick(s.level, LEVELS, "L5-S1"),
+      side: pick(s.side, ["L", "R"], "R"),
+      flex: num(s.flex, 0, -1, 1),
+      load: num(s.load, 0.3, 0, 1),
+      tear: num(s.tear, 0, 0, 1),
+      hern: num(s.hern, 0, 0, 4),
+      swell: num(s.swell, 0, 0, 1),
+      pain: num(s.pain, 0, 0, 1),
+      reach: num(s.reach, 0, 0, 1),
+      pose: pick(s.pose, POSES, "stand"),
+      cells: num(s.cells, 0, 0, 1),
+      tool: pick(s.tool, TOOLS, "none"),
+      toolK: num(s.toolK, 0, 0, 1),
+      labels: pick(s.labels, LABELS, "full"),
+      /* with reduced motion the clock is ignored, so nothing pulses or drifts */
+      t: (!s.reduced && typeof s.t === "number" && isFinite(s.t)) ? s.t : 0,
+      reduced: !!s.reduced
+      /* canal, height, slip and zone are reserved for version 2. They are
+         accepted and their defaults (0, 1, 0, "paracentral") are drawn. */
+    };
+    var m = s.poseMix;
+    if (m && POSES.indexOf(m.from) >= 0 && POSES.indexOf(m.to) >= 0) {
+      o.mixFrom = m.from; o.mixTo = m.to; o.mixK = num(m.k, 0, 0, 1);
+    } else {
+      o.mixFrom = o.pose; o.mixTo = o.pose; o.mixK = 0;
+    }
+    o.li = LEVELS.indexOf(o.level);
+    o.sgn = o.side === "R" ? 1 : -1;
+    return o;
+  }
+
+  /* =====================================================================
+   * Side view
+   * ===================================================================== */
+
+  var U = 1.2;                      /* drawing units per model unit */
+  var VERT = [
+    { n: "T12", D: 50, H: 37, sp: 34 },
+    { n: "L1", D: 52, H: 39, sp: 40 },
+    { n: "L2", D: 54, H: 40, sp: 42 },
+    { n: "L3", D: 56, H: 41, sp: 42 },
+    { n: "L4", D: 57, H: 41, sp: 40 },
+    { n: "L5", D: 57, H: 39, sp: 27 },
+    { n: "S1", D: 55, H: 38, sp: 0 }
+  ];
+  /* One entry per disc, from T12-L1 down to L5-S1. h is the height, w the
+     resting wedge (lordosis), F and E the flexion and extension range, all in
+     degrees. The lower joints share more of the motion. */
+  var JOINT = [
+    { h: 10, w: 2, F: 4, E: 2 },
+    { h: 11, w: 5, F: 6, E: 3 },
+    { h: 12, w: 7, F: 7, E: 3 },
+    { h: 13, w: 9, F: 8, E: 3 },
+    { h: 14, w: 12, F: 11, E: 4 },
+    { h: 13, w: 14, F: 11, E: 4 }
+  ];
+  var SAC_X = 4.5 * U, SAC_W = 17 * U, LAM_GAP = 2 * U;
+  var SACRUM = { x: 246, y: 446, r: rad(-35) };
+  (function () {
+    var i, v;
+    for (i = 0; i < VERT.length; i++) {
+      v = VERT[i]; v.D *= U; v.H *= U; v.sp *= U;
+      v.xl = v.D / 2 + SAC_X + SAC_W + LAM_GAP;
+    }
+    for (i = 0; i < JOINT.length; i++) { JOINT[i].h *= U; }
+  })();
+
+  function tf(v, x, y) {
+    var c = Math.cos(v.r), s = Math.sin(v.r);
+    return [v.x + x * c - y * s, v.y + x * s + y * c];
+  }
+  function jointFlex(j, flex) {
+    var J = JOINT[j], a = (J.F + J.E) / 2, b = (J.F - J.E) / 2;
+    return a * flex + b * flex * flex;
+  }
+  /* Total lumbar flexion in degrees, L1 to the sacrum. */
+  function lumbarFlex(flex) {
+    var s = 0, j;
+    for (j = 1; j < 6; j++) { s += jointFlex(j, flex); }
+    return s;
+  }
+  function discH(j, load) { return JOINT[j].h * (1.05 - 0.16 * load); }
+
+  /* Position and tilt of every vertebra, built upward from a fixed sacrum.
+     Each joint turns about a point in the back half of its disc, so flexion
+     narrows the front of the disc and opens the back. */
+  function chain(flex, load) {
+    var V = [], j, lo, a, b, r, h, px, pv, c, s, ly;
+    V[6] = { x: SACRUM.x, y: SACRUM.y, r: SACRUM.r };
+    for (j = 5; j >= 0; j--) {
+      lo = V[j + 1]; a = VERT[j]; b = VERT[j + 1];
+      r = lo.r + rad(JOINT[j].w - jointFlex(j, flex));
+      h = discH(j, load);
+      px = 0.15 * Math.min(a.D, b.D);
+      pv = tf(lo, px, -b.H / 2 - h / 2);
+      c = Math.cos(r); s = Math.sin(r); ly = a.H / 2 + h / 2;
+      V[j] = { x: pv[0] - (px * c - ly * s), y: pv[1] - (px * s + ly * c), r: r };
+    }
+    return V;
+  }
+
+  function bodyPath(D, H) {
+    var a = D / 2, b = H / 2, c = 3.6, w = 2.6;
+    return "M" + [-a + c, -b] + "L" + [a - c, -b] + "Q" + [a, -b, a, -b + c] +
+      "Q" + [a - w, 0, a, b - c] + "Q" + [a, b, a - c, b] + "L" + [-a + c, b] +
+      "Q" + [-a, b, -a, b - c] + "Q" + [-a + w, 0, -a, -b + c] + "Q" + [-a, -b, -a + c, -b] + "Z";
+  }
+  function archPath(v) {
+    var x = v.xl, L = v.sp, t = -0.10 * v.H, b = 0.42 * v.H;
+    return "M" + [n2(x), n2(t - 4)] + "L" + [n2(x + 9), n2(t - 5)] +
+      "L" + [n2(x + L - 6), n2(t + 3)] +
+      "Q" + [n2(x + L + 3), n2((t + b) / 2 + 5), n2(x + L - 7), n2(b + 3)] +
+      "L" + [n2(x + 13), n2(b - 1)] + "L" + [n2(x + 4), n2(b + 6)] + "L" + [n2(x), n2(b + 2)] + "Z";
+  }
+  function sacrumPath() {
+    var p = [
+      "M", -24.5, -19, "L", 24.5, -19, "Q", 27.5, -19, 27.8, -16, "L", 49, -8, "L", 57, -6,
+      "Q", 66, 3, 60, 13, "Q", 66, 24, 58, 34, "Q", 62, 46, 54, 54, "L", 50, 84,
+      "Q", 47, 93, 40, 90, "Q", 22, 72, 6, 50, "Q", -16, 26, -27.5, -10,
+      "Q", -28, -19, -24.5, -19, "Z"
+    ], d = "", i;
+    for (i = 0; i < p.length; i++) {
+      d += (typeof p[i] === "number") ? n2(p[i] * U) + " " : p[i];
+    }
+    return d;
+  }
+
+  var SIDE = null;
+
+  function buildSide(svg) {
+    reset(svg, "0 0 400 520");
+    var R = { svg: svg }, defs = E("defs", null, svg), i, j, o, g, k;
+    gradient(defs, "pinched-bone", 0, 0, 1, 1, [[0, "#fcf6e6"], [1, "#e8d8b2"]]);
+    gradient(defs, "pinched-ann", 0, 0, 0, 1, [[0, "#c2cfdb"], [1, "#9cafc1"]]);
+    gradient(defs, "pinched-nuc", 0, 0, 0, 1, [[0, "#daf1ec"], [1, "#b3dcd3"]]);
+    dotPattern(defs, "pinched-dots-side");
+
+    var cam = R.cam = E("g", null, svg);
+
+    /* discs */
+    var gD = E("g", null, cam);
+    R.discs = [];
+    for (j = 0; j < 6; j++) {
+      o = {};
+      o.ann = E("path", { fill: "url(#pinched-ann)", stroke: COL.annLine, "stroke-width": 1.1, "stroke-linejoin": "round" }, gD);
+      o.rings = [];
+      for (k = 0; k < 4; k++) {
+        o.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.8, opacity: 0.75 }, gD));
+      }
+      o.nuc = E("ellipse", { fill: "url(#pinched-nuc)", stroke: COL.nucLine, "stroke-width": 1 }, gD);
+      R.discs.push(o);
+    }
+    /* inside the affected disc: the center pushing into the tears */
+    g = E("g", null, cam);
+    R.tears = [];
+    for (k = 0; k < 3; k++) {
+      R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1, "stroke-linecap": "round", "stroke-linejoin": "round" }, g));
+    }
+    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, g);
+    R.nucFill = E("ellipse", { fill: "url(#pinched-nuc)" }, g);
+    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, g);
+    R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.5, "stroke-linecap": "round" }, g);
+
+    /* bones: arch behind, then the body */
+    R.vg = []; R.gg = [];
+    var gV = E("g", null, cam);
+    for (i = 0; i < 7; i++) {
+      g = E("g", null, gV);
+      if (i < 6) {
+        E("path", { d: archPath(VERT[i]), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.2, "stroke-linejoin": "round", "data-part": "bone", "data-bone": VERT[i].n }, g);
+        E("path", { d: bodyPath(VERT[i].D, VERT[i].H), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round", "data-part": "bone", "data-bone": VERT[i].n }, g);
+      } else {
+        E("path", { d: sacrumPath(), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round", "data-part": "bone", "data-bone": "S1" }, g);
+      }
+      R.vg.push(g);
+    }
+
+    /* nerve sac, cord, cauda equina, roots */
+    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.1, "stroke-linejoin": "round" }, cam);
+    R.strands = [];
+    for (k = 0; k < 6; k++) {
+      R.strands.push(E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 1.25, "stroke-linecap": "round", opacity: 0.9 }, cam));
+    }
+    R.cord = E("path", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1, "stroke-linejoin": "round" }, cam);
+    R.rootUnder = []; R.rootOver = [];
+    for (i = 0; i < 6; i++) {
+      R.rootUnder.push(E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam));
+    }
+    for (i = 0; i < 6; i++) {
+      R.rootOver.push(E("path", { fill: "none", stroke: COL.nerve, "stroke-width": 3.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam));
+    }
+
+    /* ghosted pedicles and facet outlines, which sit to the side of the cut */
+    var gG = E("g", null, cam);
+    for (i = 0; i < 7; i++) {
+      g = E("g", null, gG);
+      var v = VERT[i];
+      if (i < 6) {
+        E("rect", { x: n2(v.D / 2 - 3), y: n2(-v.H / 2 + 4), width: n2(v.xl + 3 - (v.D / 2 - 3)), height: n2(0.36 * v.H), rx: 5, fill: COL.boneGhost, "fill-opacity": 0.42, stroke: COL.boneLine, "stroke-width": 0.9, "stroke-dasharray": "3 2.4" }, g);
+        E("ellipse", { cx: n2(v.xl + 7), cy: n2(v.H / 2 + 7 * U), rx: n2(4.2 * U), ry: n2(9.5 * U), transform: "rotate(6 " + n2(v.xl + 7) + " " + n2(v.H / 2 + 7 * U) + ")", fill: COL.boneGhost, "fill-opacity": 0.8, stroke: COL.boneLine, "stroke-width": 1 }, g);
+      }
+      E("ellipse", { cx: n2(v.xl + 1.5), cy: n2(-v.H / 2 - 1), rx: n2(4.2 * U), ry: n2(8 * U), transform: "rotate(-8 " + n2(v.xl + 1.5) + " " + n2(-v.H / 2 - 1) + ")", fill: COL.boneGhost, "fill-opacity": 0.8, stroke: COL.boneLine, "stroke-width": 1 }, g);
+      R.gg.push(g);
+    }
+
+    /* irritation, the lit root and the herniated piece */
+    R.halo = E("ellipse", { fill: COL.red, stroke: COL.redDark, "stroke-width": 1.3, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }, cam);
+    R.haloDots = E("ellipse", { fill: "url(#pinched-dots-side)" }, cam);
+    R.glow = E("path", { fill: "none", stroke: COL.red, "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
+    R.litUnder = E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
+    R.litOver = E("path", { fill: "none", stroke: COL.nerveLit, "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
+    R.swollen = E("ellipse", { fill: COL.nerveLit, stroke: COL.red, "stroke-width": 1.1 }, cam);
+    R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.4 }, cam), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.4 }, cam)];
+    R.blobFill = [E("ellipse", { fill: COL.nuc }, cam), E("ellipse", { fill: COL.nuc }, cam)];
+    R.blobCore = [E("ellipse", { fill: COL.nuc }, cam), E("ellipse", { fill: COL.nuc }, cam)];
+    R.cells = [];
+    for (k = 0; k < 10; k++) {
+      R.cells.push(E("circle", { r: 2.1, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.1 }, cam));
+    }
+    R.pulses = [];
+    for (k = 0; k < 3; k++) {
+      R.pulses.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.red, "stroke-width": 1.8 }, cam));
+    }
+    R.arrows = [E("path", { fill: "none", stroke: COL.teal, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam),
+                E("path", { fill: "none", stroke: COL.teal, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam)];
+
+    /* tools */
+    R.needle = E("g", null, cam);
+    R.medicine = E("circle", { fill: COL.med, stroke: COL.medLine, "stroke-width": 1.2, "stroke-dasharray": "0.1 3", "stroke-linecap": "round" }, R.needle);
+    R.needleShaft = E("line", { stroke: COL.steel, "stroke-width": 1.5, "stroke-linecap": "round" }, R.needle);
+    R.needleHub = E("line", { stroke: COL.teal, "stroke-width": 5, "stroke-linecap": "round" }, R.needle);
+    R.surg = E("g", null, cam);
+    R.surgShaft = E("line", { stroke: COL.steel, "stroke-width": 2.6, "stroke-linecap": "round" }, R.surg);
+    R.surgJaw = [E("line", { stroke: COL.steel, "stroke-width": 2, "stroke-linecap": "round" }, R.surg), E("line", { stroke: COL.steel, "stroke-width": 2, "stroke-linecap": "round" }, R.surg)];
+    R.surgPiece = E("ellipse", { fill: COL.nuc, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
+
+    /* labels, in screen space so that the text keeps its size when the camera moves */
+    var gL = R.labels = E("g", null, svg);
+    R.names = [];
+    for (i = 0; i < 7; i++) {
+      R.names.push(label(gL, VERT[i].n, { anchor: "middle", size: 13.5, weight: 700, fill: "#6a5731" }));
+    }
+    R.front = label(gL, "Front of body", { size: 12.5, fill: COL.muted });
+    A(R.front, "x", 8); A(R.front, "y", 17);
+    R.back = label(gL, "Back", { size: 12.5, fill: COL.muted, anchor: "end" });
+    A(R.back, "x", 392); A(R.back, "y", 17);
+    function lab(text, anchor) { return { text: text, line: leader(gL), el: null, anchor: anchor }; }
+    R.left = [lab("Vertebra", "end"), lab("Disc wall", "end"), lab("Soft center", "end"), lab("Disc", "end")];
+    R.right = [lab("Spinous process", "start"), lab("Facet joint", "start"), lab("Nerve sac", "start"), lab("Nerve root", "start")];
+    R.left.concat(R.right).forEach(function (l) { l.el = label(gL, l.text, { anchor: l.anchor }); });
+
+    R.fig = buildFigure(svg);
+    return R;
+  }
+
+  /* Height of what sits behind the disc, measured backward from the line
+     through the two back corners of the disc. Each blob is { u, v, rx, ry }. */
+  function profile(blobs, u) {
+    var best = 0, i, b, q, v;
+    for (i = 0; i < blobs.length; i++) {
+      b = blobs[i];
+      if (b.ry <= 0.01) { continue; }
+      q = (u - b.u) / b.ry;
+      if (q > -1 && q < 1) {
+        v = b.v * (1 - Math.pow(q, 6)) + b.rx * Math.sqrt(1 - q * q);
+        if (v > best) { best = v; }
+      }
+    }
+    return best;
+  }
+
+  function drawSide(R, s) {
+    var V = chain(s.flex, s.load), i, j, k;
+    var ja = s.li + 1;                       /* index of the affected disc */
+    var h = s.hern;
+    var e = sstep(2, 3, h), q = sstep(3, 4, h);
+    var soft = s.cells;
+
+    for (i = 0; i < 7; i++) {
+      xf(R.vg[i], V[i].x, V[i].y, deg(V[i].r));
+      xf(R.gg[i], V[i].x, V[i].y, deg(V[i].r));
+    }
+
+    /* ----- discs ----- */
+    var G = null;                            /* geometry of the affected disc */
+    for (j = 0; j < 6; j++) {
+      var up = V[j], lo = V[j + 1], a = VERT[j], b = VERT[j + 1], o = R.discs[j];
+      var UA = tf(up, -a.D / 2 + 2.2, a.H / 2 - 1.2), UP = tf(up, a.D / 2 - 2.2, a.H / 2 - 1.2);
+      var LA = tf(lo, -b.D / 2 + 2.2, -b.H / 2 + 1.2), LP = tf(lo, b.D / 2 - 2.2, -b.H / 2 + 1.2);
+      var nrm = unit([Math.cos(up.r) + Math.cos(lo.r), Math.sin(up.r) + Math.sin(lo.r)]);
+      var cau = [-nrm[1], nrm[0]];
+      var MA = mid(UA, LA), MP = mid(UP, LP);
+      var base = (1.2 + 2.0 * s.load) * U;
+      var aA = base, aP = base;
+      if (j === ja) {
+        aP = base + (2.6 * sstep(0, 1, h) + 4.2 * sstep(1, 2, h) * (1 - 0.45 * e)) * U;
+      }
+      A(o.ann, "d", "M" + pt(UA) + "L" + pt(UP) + "Q" + pt(along(MP, nrm, 2 * aP)) + " " + pt(LP) +
+        "L" + pt(LA) + "Q" + pt(along(MA, nrm, -2 * aA)) + " " + pt(UA) + "Z");
+      for (k = 0; k < 4; k++) {
+        var f = (k % 2 === 0) ? 0.13 : 0.26, front = k < 2;
+        var tp = front ? mix(UA, UP, f) : mix(UP, UA, f);
+        var bt = front ? mix(LA, LP, f) : mix(LP, LA, f);
+        var cm = front ? along(mix(MA, MP, f), nrm, -2 * aA * (1 - 2.2 * f))
+                       : along(mix(MP, MA, f), nrm, 2 * aP * (1 - 2.2 * f));
+        A(o.rings[k], "d", "M" + pt(tp) + "Q" + pt(cm) + " " + pt(bt));
+      }
+      /* The soft center shifts a few percent of the disc depth: backward in
+         flexion, forward in extension. */
+      var shift = 0.05 * s.flex + (j === ja ? 0.045 * sstep(0, 2, h) : 0);
+      var nc = mix(MA, MP, 0.5 + shift);
+      var depth = dist(MA, MP), hgt = (dist(UA, LA) + dist(UP, LP)) / 2;
+      var nrx = 0.2 * depth, nry = 0.33 * hgt * (j === ja ? 1 - 0.12 * e : 1);
+      var rot = deg((up.r + lo.r) / 2);
+      ell(o.nuc, nc, nrx, nry, rot);
+      if (j === ja) {
+        G = { UP: UP, LP: LP, MP: MP, MA: MA, n: nrm, c: cau, aP: aP, nc: nc, nrx: nrx, nry: nry, rot: rot, up: up, lo: lo, a: a, b: b, hP: dist(UP, LP) };
+      }
+    }
+
+    /* ----- the affected disc: tongue, tears, wall ----- */
+    var apex = along(G.MP, G.n, G.aP);                 /* outermost point of the wall */
+    var wallGap = 2.3 * U * (1 - e);
+    var tipFull = along(G.MP, G.n, G.aP - wallGap);
+    var grow = sstep(0.5, 2, h);
+    var tipNow = mix(along(G.nc, G.n, G.nrx * 0.6), tipFull, grow);
+    var tw = 5 * U * sstep(0.5, 1.3, h);
+    var td = "M" + pt(G.nc) + "L" + pt(tipNow);
+    A(R.tongueLine, "d", td); A(R.tongueLine, "stroke-width", n2(tw + 2));
+    A(R.tongueFill, "d", td); A(R.tongueFill, "stroke-width", n2(tw));
+    op(R.tongueLine, sstep(0.5, 0.8, h)); op(R.tongueFill, sstep(0.5, 0.8, h));
+    ell(R.nucFill, G.nc, G.nrx - 0.5, G.nry - 0.5, G.rot);
+    var tearStart = along(G.nc, G.n, G.nrx * 0.85);
+    var tearLen = Math.max(0, dot(sub(apex, tearStart), G.n) - 1.2) * s.tear;
+    for (k = 0; k < 3; k++) {
+      var off = (k - 1) * 0.36 * G.hP, zig = (k === 1 ? 1 : -1) * 0.55, pts = [], m;
+      for (m = 0; m <= 6; m++) {
+        pts.push(add(along(tearStart, G.n, tearLen * m / 6), mul(G.c, off * (1 - 0.25 * m / 6) + ((m % 2) ? zig : -zig) * (m > 0 ? 1 : 0))));
+      }
+      A(R.tears[k], "d", polyD(pts));
+      op(R.tears[k], sstep(0, 0.06, s.tear));
+    }
+    A(R.wallOver, "d", "M" + pt(G.UP) + "Q" + pt(along(G.MP, G.n, 2 * G.aP)) + " " + pt(G.LP));
+
+    /* ----- the herniated piece, as a stub at the wall and a head beyond it ----- */
+    var W = along(G.MP, G.n, G.aP - 0.6);
+    var neckR = 3.0 * U * e * (1 - 0.45 * q);
+    var headC = add(along(W, G.n, 2.4 * U * e), mul(G.c, (5.5 * e + 13 * q) * U));
+    var headRx = 3.9 * U * e * (1 - 0.1 * q), headRy = 7.2 * U * e * (1 - 0.12 * q);
+    var blobC = [W, headC], blobRx = [neckR, headRx], blobRy = [neckR, headRy];
+    for (k = 0; k < 2; k++) {
+      ell(R.blobLine[k], blobC[k], blobRx[k], blobRy[k], G.rot);
+      ell(R.blobFill[k], blobC[k], blobRx[k], blobRy[k], G.rot);
+      ell(R.blobCore[k], blobC[k], blobRx[k] * (1 - 0.3 * soft), blobRy[k] * (1 - 0.3 * soft), G.rot);
+      op(R.blobLine[k], (1 - 0.7 * soft) * sstep(0, 0.1, e));
+      op(R.blobFill[k], (1 - 0.65 * soft) * sstep(0, 0.1, e));
+      op(R.blobCore[k], sstep(0, 0.1, e));
+    }
+
+    /* ----- what the piece pushes on ----- */
+    var pres = sstep(0, 0.15, e);
+    var blobs = [
+      { u: 0, v: 0, rx: G.aP, ry: G.hP / 2 + 3 * U },
+      { u: 0, v: G.aP - 0.6, rx: neckR, ry: neckR + 2 * pres },
+      { u: (5.5 * e + 13 * q) * U, v: G.aP - 0.6 + 2.4 * U * e, rx: headRx, ry: headRy + 2 * pres }
+    ];
+    function pushed(p, margin) {
+      var rel = sub(p, G.MP), u = dot(rel, G.c), v = dot(rel, G.n);
+      var want = profile(blobs, u) + margin;
+      return want > v ? along(p, G.n, want - v) : p;
+    }
+
+    /* ----- nerve sac ----- */
+    var ant = [], post = [], nrmS = [], ys, y, st;
+    for (i = 0; i < 7; i++) {
+      var vv = VERT[i], xa = vv.D / 2 + SAC_X;
+      ys = i === 0 ? [-vv.H / 2 - 30, -vv.H / 2 - 15, -vv.H / 2, -vv.H / 4, 0, vv.H / 4, vv.H / 2]
+                   : [-vv.H / 2, -vv.H / 4, 0, vv.H / 4, vv.H / 2];
+      for (k = 0; k < ys.length; k++) {
+        y = ys[k];
+        ant.push(pushed(tf(V[i], xa, y), 0.9));
+        post.push(tf(V[i], xa + SAC_W, y));
+        nrmS.push([Math.cos(V[i].r), Math.sin(V[i].r)]);
+      }
+      if (i === 6) {
+        ant.push(tf(V[i], 33.5 * U, 28 * U)); post.push(tf(V[i], 47 * U, 28 * U));
+        ant.push(tf(V[i], 40.5 * U, 43 * U)); post.push(tf(V[i], 42.5 * U, 43 * U));
+      }
+    }
+    var revPost = post.slice().reverse();
+    A(R.sac, "d", "M" + pt(ant[0]) + crSegs(ant) + "L" + pt(revPost[0]) + crSegs(revPost) + "Z");
+
+    /* The spinal cord ends near L1-L2. Below it, separate strands run down. */
+    var cl = [], cr = [], hw = [0.24, 0.24, 0.24, 0.24, 0.24, 0.24, 0.24, 0.24, 0.24, 0.22, 0.17, 0.10];
+    for (st = 0; st < 12; st++) {
+      cl.push(mix(ant[st], post[st], 0.5 - hw[st]));
+      cr.push(mix(ant[st], post[st], 0.5 + hw[st]));
+    }
+    var tip = mid(mid(ant[11], post[11]), mid(ant[12], post[12]));
+    A(R.cord, "d", "M" + pt(cl[0]) + crSegs(cl) + "L" + pt(tip) + "L" + pt(cr[11]) + crSegs(cr.slice().reverse()) + "Z");
+    for (k = 0; k < 6; k++) {
+      var ofs = (k - 2.5) / 2.5 * 0.36, sp = [mix(tip, mid(ant[11], post[11]), 0.3)];
+      for (st = 12; st < ant.length; st++) {
+        sp.push(mix(ant[st], post[st], 0.5 + ofs * sstep(11, 14, st)));
+      }
+      A(R.strands[k], "d", smooth(sp));
+    }
+
+    /* ----- nerve roots: each leaves under the pedicle of its own vertebra ----- */
+    var affRoot = null, affCum = null;
+    for (i = 1; i <= 6; i++) {
+      var ru = V[i - 1], rl = V[i], au = VERT[i - 1], al = VERT[i], hh = discH(i - 1, s.load);
+      var p1 = mid(tf(ru, au.D / 2 + SAC_X + 0.5, au.H / 2 + hh / 2), tf(rl, al.D / 2 + SAC_X + 0.5, -al.H / 2 - hh / 2));
+      var rp = [
+        tf(ru, au.D / 2 + SAC_X + 0.3 * SAC_W, au.H * 0.05),
+        tf(ru, au.D / 2 + SAC_X + 0.14 * SAC_W, au.H * 0.36),
+        p1,
+        tf(rl, al.D / 2 + SAC_X, -al.H * 0.25),
+        tf(rl, al.D / 2 + SAC_X + 0.8, al.H * 0.03),
+        tf(rl, al.D / 2 - 1.5, al.H * 0.17),
+        tf(rl, al.D / 2 - 8, al.H * 0.3)
+      ];
+      var poly = sampleCurve(rp, 6);
+      if (i - 1 === ja) {
+        for (k = 0; k < poly.length; k++) { poly[k] = pushed(poly[k], 2.8); }
+        affRoot = poly; affCum = cumLen(poly);
+      }
+      var dRoot = polyD(poly);
+      A(R.rootUnder[i - 1], "d", dRoot);
+      A(R.rootOver[i - 1], "d", dRoot);
+    }
+
+    /* ----- the lit root, swelling, pain ----- */
+    var contactIdx = 12;                               /* the root point at disc level */
+    var Cn = affRoot[contactIdx], Cdir = unit(sub(affRoot[contactIdx + 2], affRoot[contactIdx - 2]));
+    var rootRot = deg(Math.atan2(Cdir[1], Cdir[0]));
+    var dLit = polyD(affRoot);
+    A(R.litUnder, "d", dLit); A(R.litOver, "d", dLit);
+    var painOn = sstep(0, 0.06, s.pain);
+    var beat = s.reduced ? 1 : 0.8 + 0.2 * Math.sin(s.t * 5.2);
+    A(R.glow, "d", polyD(affRoot.slice(contactIdx - 3)));
+    op(R.glow, painOn * (0.18 + 0.4 * s.pain) * beat);
+    var sw = s.swell, swOn = sstep(0, 0.08, sw);
+    ell(R.halo, Cn, (11 + 9 * sw) * U, (4 + 5.5 * sw) * U, rootRot);
+    A(R.halo, "fill-opacity", n2(0.1 + 0.22 * sw));
+    op(R.halo, swOn);
+    ell(R.haloDots, Cn, (11 + 9 * sw) * U, (4 + 5.5 * sw) * U, rootRot);
+    op(R.haloDots, swOn * (0.25 + 0.45 * sw));
+    ell(R.swollen, Cn, (6 + 3 * sw) * U, (1.8 + 1.5 * sw) * U, rootRot);
+    op(R.swollen, swOn);
+    var total = affCum[affCum.length - 1], startD = affCum[contactIdx - 2];
+    for (k = 0; k < 3; k++) {
+      var ph = s.t * 0.55 + k / 3; ph -= Math.floor(ph);
+      var pp = pointAt(affRoot, affCum, lerp(startD, total, ph));
+      A(R.pulses[k], "cx", n2(pp[0])); A(R.pulses[k], "cy", n2(pp[1]));
+      op(R.pulses[k], s.reduced ? 0 : painOn * (0.35 + 0.65 * s.pain) * Math.sin(Math.PI * ph));
+    }
+
+    /* ----- immune cells gather around the piece ----- */
+    var pieceC = mix(apex, headC, e), pieceR = lerp(3.5 * U, (headRx + headRy) / 2, e) + 3.2;
+    for (k = 0; k < 10; k++) {
+      var wob = s.reduced ? 0 : 0.28 * Math.sin(s.t * 1.1 + k * 2.1);
+      var ang = k * 2 * Math.PI / 10 + 0.3 + wob;
+      var rr = pieceR * (1 - 0.18 * soft) * (k % 2 ? 1 : 1.18);
+      var cp = add(pieceC, add(mul(G.n, Math.cos(ang) * rr * 0.72), mul(G.c, Math.sin(ang) * rr)));
+      A(R.cells[k], "cx", n2(cp[0])); A(R.cells[k], "cy", n2(cp[1]));
+      op(R.cells[k], clamp(soft * 10 - k * 0.8, 0, 1));
+    }
+
+    /* ----- soft arrows show the weight on the disc ----- */
+    var av = VERT[ja], aV = V[ja];
+    for (k = 0; k < 2; k++) {
+      var ax = (k ? 1 : -1) * 0.29 * av.D, y1 = av.H / 2 - 6, y0 = y1 - (8 + 20 * s.load);
+      A(R.arrows[k], "d", "M" + pt(tf(aV, ax, y0)) + "L" + pt(tf(aV, ax, y1)) +
+        "M" + pt(tf(aV, ax - 4.5, y1 - 5.5)) + "L" + pt(tf(aV, ax, y1)) + "L" + pt(tf(aV, ax + 4.5, y1 - 5.5)));
+      op(R.arrows[k], 0.1 + 0.55 * s.load);
+    }
+
+    /* ----- tools ----- */
+    var lowV = V[ja + 1], lowD = VERT[ja + 1];
+    var entry = tf(lowV, lowD.xl + 95, -lowD.H / 2 + 26);
+    var epi = tf(lowV, lowD.D / 2 + SAC_X + SAC_W + 1, -lowD.H / 2 - 3);
+    var outDir = unit(sub(entry, epi));
+    var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
+    var adv = sstep(0, 0.45, s.toolK);
+    var nTip = mix(entry, epi, adv);
+    line(R.needleShaft, nTip, along(nTip, outDir, 92));
+    line(R.needleHub, along(nTip, outDir, 92), along(nTip, outDir, 104));
+    var med = sstep(0.45, 1, s.toolK);
+    var mc = mix(epi, Cn, 0.6);
+    A(R.medicine, "cx", n2(mc[0])); A(R.medicine, "cy", n2(mc[1]));
+    A(R.medicine, "r", n2((4 + 13 * med) * U));
+    A(R.medicine, "fill-opacity", n2(0.5 * sstep(0.45, 0.6, s.toolK)));
+    A(R.medicine, "stroke-opacity", n2(sstep(0.45, 0.6, s.toolK)));
+    op(R.needle, inj * sstep(0, 0.06, s.toolK));
+
+    var target = mix(apex, headC, e);
+    var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
+    var sTip = mix(entry, target, goIn), sOut = unit(sub(entry, target)), sIn = mul(sOut, -1);
+    var jaw = rad(4 + 24 * (1 - sstep(0.36, 0.5, s.toolK)));
+    line(R.surgShaft, along(sTip, sOut, 3), along(sTip, sOut, 135));
+    for (k = 0; k < 2; k++) {
+      var ja2 = (k ? 1 : -1) * jaw, cj = Math.cos(ja2), sj = Math.sin(ja2);
+      line(R.surgJaw[k], along(sTip, sOut, 3), add(along(sTip, sOut, 3), mul([sIn[0] * cj - sIn[1] * sj, sIn[0] * sj + sIn[1] * cj], 8.5)));
+    }
+    ell(R.surgPiece, along(sTip, sIn, 3), 3.4, 2.6, deg(Math.atan2(sOut[1], sOut[0])));
+    op(R.surgPiece, sstep(0.48, 0.58, s.toolK));
+    op(R.surg, cut * sstep(0, 0.06, s.toolK));
+
+    /* ----- camera: ease toward the chosen level as the herniation appears ----- */
+    var zk = sstep(0, 1, h), Z = 1 + 0.5 * zk;
+    var F = G.MP, T = [zk * (208 - Z * F[0]), zk * (262 - Z * F[1])];
+    A(R.cam, "transform", "translate(" + n2(T[0]) + " " + n2(T[1]) + ") scale(" + n2(Z * 1000) / 1000 + ")");
+    function scr(p) { return [T[0] + Z * p[0], T[1] + Z * p[1]]; }
+
+    /* ----- labels ----- */
+    var full = s.labels === "full" ? 1 : 0, few = s.labels === "few" ? 1 : 0, any = full || few;
+    var upV = V[ja], upD = VERT[ja];
+    var Lset = [
+      { l: R.left[0], a: scr(tf(upV, -upD.D / 2 + 7, -upD.H / 4)), on: full },
+      { l: R.left[1], a: scr(mix(G.MA, G.MP, 0.07)), on: full },
+      { l: R.left[2], a: scr(G.nc), on: full },
+      { l: R.left[3], a: scr(mix(G.MA, G.MP, 0.1)), on: few }
+    ];
+    var Rset = [
+      { l: R.right[0], a: scr(tf(upV, upD.xl + upD.sp * 0.55, upD.H * 0.18)), on: full },
+      { l: R.right[1], a: scr(tf(lowV, lowD.xl + 3, -lowD.H / 2 - 5)), on: full },
+      { l: R.right[2], a: scr(mix(ant[7 + 5 * (ja + 1) - 5 + 2], post[7 + 5 * (ja + 1) - 5 + 2], 0.72)), on: full },
+      { l: R.right[3], a: scr(affRoot[affRoot.length - 9]), on: any }
+    ];
+    var boxes = layoutColumn(Lset, -1).concat(layoutColumn(Rset, 1));
+
+    /* vertebra names fade out where a label comes close, so text never overlaps */
+    for (i = 0; i < 7; i++) {
+      var np = scr(i === 6 ? tf(V[6], 0, 4) : [V[i].x, V[i].y]);
+      A(R.names[i], "x", n2(np[0])); A(R.names[i], "y", n2(np[1] + 4.5));
+      var inPanel = (1 - sstep(120, 136, np[0])) * sstep(382, 396, np[1]);
+      var nw = textW(VERT[i].n, 13.5) / 2 + 2, clear = 1;
+      for (k = 0; k < boxes.length; k++) {
+        var gapX = Math.max(boxes[k][0] - (np[0] + nw), (np[0] - nw) - boxes[k][2]);
+        var gapY = Math.max(boxes[k][1] - (np[1] + 8), (np[1] - 8) - boxes[k][3]);
+        clear *= sstep(1, 9, Math.max(gapX, gapY));
+      }
+      op(R.names[i], any * clear * sstep(0, 12, np[0] - 12) * sstep(0, 12, 388 - np[0]) *
+        sstep(0, 10, np[1] - 34) * sstep(0, 10, 512 - np[1]) * (1 - inPanel));
+    }
+    op(R.front, any ? 1 : 0); op(R.back, any ? 1 : 0);
+
+    drawFigure(R.fig, s);
+  }
+
+  /* Place one column of labels beside the anatomy. The order is fixed and the
+     rows are pushed apart, so the labels can never overlap one another. */
+  function layoutColumn(items, dir) {
+    var act = [], boxes = [], i, x, y, prev, edge, it, w, tx, minX;
+    for (i = 0; i < items.length; i++) {
+      if (items[i].on) { act.push(items[i]); }
+      else {
+        op(items[i].l.el, 0); op(items[i].l.line, 0);
+        A(items[i].l.el, "x", 0); A(items[i].l.el, "y", 0);
+        line(items[i].l.line, [0, 0], [0, 0]);
+      }
+    }
+    if (!act.length) { return boxes; }
+    edge = act[0].a[0];
+    for (i = 1; i < act.length; i++) {
+      edge = dir < 0 ? Math.min(edge, act[i].a[0]) : Math.max(edge, act[i].a[0]);
+    }
+    edge += dir * 24;
+    prev = -1e9;
+    for (i = 0; i < act.length; i++) {
+      y = Math.max(act[i].a[1] + 4, prev + 18, 38);
+      act[i].y = y; prev = y;
+    }
+    prev = 1e9;
+    for (i = act.length - 1; i >= 0; i--) {
+      y = Math.min(act[i].y, prev - 18, dir < 0 ? 394 : 506);   /* the left column stays above the figure panel */
+      act[i].y = y; prev = y;
+    }
+    for (i = 0; i < act.length; i++) {
+      it = act[i]; w = textW(it.l.text, LAB) + 4;
+      if (dir < 0) {
+        minX = w + 4;
+        tx = Math.max(edge, minX);
+        x = tx + 3;
+      } else {
+        tx = Math.min(edge, 396 - w);
+        x = tx - 3;
+      }
+      A(it.l.el, "x", n2(tx)); A(it.l.el, "y", n2(it.y));
+      line(it.l.line, [x, it.y - 4], it.a);
+      op(it.l.el, 1); op(it.l.line, 0.85);
+      boxes.push(dir < 0 ? [tx - w, it.y - 11, tx, it.y + 4] : [tx, it.y - 11, tx + w, it.y + 4]);
+    }
+    return boxes;
+  }
+
+  /* =====================================================================
+   * The small whole-body figure. It faces left, like the spine.
+   * Angles are in degrees: 0 points up and 90 points toward the front.
+   * ===================================================================== */
+
+  var FIG = { x: 8, y: 404, w: 118, h: 110, G: 100, TH: 24, SH: 24, PEL: 7, LUM: 11, THO: 15, NK: 6, HD: 7, UA: 14.5, FA: 13.5, FT: 7 };
+
+  function fdir(d) { var r = rad(d); return [-Math.sin(r), -Math.cos(r)]; }
+  function fstep(p, d, l) { var v = fdir(d); return [p[0] + v[0] * l, p[1] + v[1] * l]; }
+  function fang(v) { return deg(Math.atan2(-v[0], -v[1])); }
+
+  function trunkPts(hx, hy, P, th, Lf) {
+    var p = [hx, hy], pts = [p], k;
+    p = fstep(p, P, FIG.PEL); pts.push(p);
+    for (k = 0; k < 3; k++) { p = fstep(p, P + Lf * (k + 0.5) / 3, FIG.LUM / 3); pts.push(p); }
+    for (k = 0; k < 2; k++) { p = fstep(p, P + Lf + th * (k + 0.5) / 2, FIG.THO / 2); pts.push(p); }
+    return { pts: pts, S: p, dir: P + Lf + th };
+  }
+
+  /* One pose as a set of joint angles, given the lumbar bend of the spine. */
+  function poseQ(name, Lf, t, reduced) {
+    var F = FIG, G = F.G;
+    var q = { hx: 64, hy: G - 50, P: 0, th: 0, h1: 0, k1: 0, h2: 0, k2: 0, ft: -90, nk: 0, s1: 0, e1: 0, s2: 0, e2: 0 };
+    var plant = true, arm = "hang", ua1 = 174, ua2 = 174, el = 14, sw, cw, ph;
+    switch (name) {
+      case "backbend": q.hx = 60; q.P = -3; q.th = -6; q.h1 = q.h2 = -3; q.nk = -8; arm = "abs"; ua1 = ua2 = 208; el = 62; break;
+      case "bend": q.hx = 74; q.P = 38; q.th = 6; q.h1 = q.h2 = 38; q.k1 = q.k2 = 4; q.nk = -12; ua1 = ua2 = 180; el = 6; break;
+      case "lift": q.hx = 80; q.P = 34; q.th = 10; q.h1 = q.h2 = 86; q.k1 = q.k2 = 84; q.nk = -22; ua1 = ua2 = 180; el = 4; break;
+      case "hinge": q.hx = 84; q.P = 58; q.h1 = q.h2 = 82; q.k1 = q.k2 = 38; q.nk = -28; ua1 = ua2 = 180; el = 4; break;
+      case "sit": q.hx = 72; q.hy = G - 27; q.P = -2; q.th = 4; q.h1 = q.h2 = 88; q.k1 = q.k2 = 90; plant = false; arm = "abs"; ua1 = ua2 = 158; el = 50; break;
+      case "walk":
+        ph = reduced ? 0.19 : t * 0.85;
+        sw = Math.sin(2 * Math.PI * ph); cw = Math.cos(2 * Math.PI * ph);
+        q.P = 3; q.h1 = 3 + 22 * sw; q.h2 = 3 - 22 * sw;
+        q.k1 = 6 + 30 * Math.pow(0.5 + 0.5 * cw, 2); q.k2 = 6 + 30 * Math.pow(0.5 - 0.5 * cw, 2);
+        arm = "abs"; ua1 = 180 + 18 * sw; ua2 = 180 - 18 * sw; el = 18;
+        break;
+      case "supine": q.hx = 56; q.hy = G - 5; q.P = -90; q.ft = -90; plant = false; arm = "side"; break;
+      case "prone": q.hx = 60; q.hy = G - 5; q.P = 90; q.ft = 0; q.nk = -4; plant = false; arm = "side"; break;
+      case "elbows": q.hx = 60; q.hy = G - 5; q.P = 88; q.h1 = q.h2 = -2; q.th = -20; q.ft = 0; q.nk = -18; plant = false; arm = "elbows"; break;
+      case "pressup": q.hx = 60; q.hy = G - 5; q.P = 78; q.h1 = q.h2 = -12; q.th = -54; q.ft = 0; q.nk = -14; plant = false; arm = "hands"; break;
+      default: break;
+    }
+    if (plant) {
+      var d1 = -F.TH * Math.cos(rad(q.P + 180 - q.h1)) - F.SH * Math.cos(rad(q.P + 180 - q.h1 + q.k1));
+      var d2 = -F.TH * Math.cos(rad(q.P + 180 - q.h2)) - F.SH * Math.cos(rad(q.P + 180 - q.h2 + q.k2));
+      q.hy = G - 1.5 - Math.max(d1, d2);
+    }
+    var T = trunkPts(q.hx, q.hy, q.P, q.th, Lf), Td = T.dir, hgt, al, v, dd, beta, gam, base;
+    if (arm === "hang" || arm === "abs") {
+      q.s1 = Td + 180 - ua1; q.s2 = Td + 180 - ua2; q.e1 = q.e2 = el;
+    } else if (arm === "side") {
+      q.s1 = q.s2 = 0; q.e1 = q.e2 = 0;
+    } else if (arm === "elbows") {
+      hgt = (G - 2.5) - T.S[1];
+      al = deg(Math.acos(clamp(hgt / F.UA, 0, 1)));
+      q.s1 = q.s2 = Td + al; q.e1 = q.e2 = 90 - al;
+    } else {
+      v = sub([T.S[0] - 13, G - 2.5], T.S); dd = len(v); base = fang(v);
+      if (dd >= F.UA + F.FA - 0.01) { beta = 0; gam = 0; }
+      else {
+        beta = deg(Math.acos(clamp((F.UA * F.UA + dd * dd - F.FA * F.FA) / (2 * F.UA * dd), -1, 1)));
+        gam = 180 - deg(Math.acos(clamp((F.UA * F.UA + F.FA * F.FA - dd * dd) / (2 * F.UA * F.FA), -1, 1)));
+      }
+      q.s1 = q.s2 = Td + 180 - (base + beta); q.e1 = q.e2 = gam;
+    }
+    return q;
+  }
+
+  function buildFigure(svg) {
+    var F = FIG, g = E("g", { transform: "translate(" + F.x + " " + F.y + ")" }, svg), R = {};
+    E("rect", { x: 0, y: 0, width: F.w, height: F.h, rx: 10, fill: "#ffffff", "fill-opacity": 0.93, stroke: "#dfe3dd", "stroke-width": 1 }, g);
+    R.mat = E("line", { x1: 6, y1: F.G + 2.6, x2: F.w - 6, y2: F.G + 2.6, stroke: COL.sea, "stroke-width": 3.2, "stroke-linecap": "round" }, g);
+    E("line", { x1: 5, y1: F.G, x2: F.w - 5, y2: F.G, stroke: "#9aa8a5", "stroke-width": 1.2, "stroke-linecap": "round" }, g);
+    R.stool = E("path", { fill: "#e9eeec", stroke: "#9aa8a5", "stroke-width": 1.1, "stroke-linejoin": "round" }, g);
+    var far = { fill: "none", stroke: COL.sea, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" };
+    R.leg2 = E("path", far, g); R.arm2 = E("path", far, g);
+    R.trunk = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 7.4, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.neck = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 4.4, "stroke-linecap": "round" }, g);
+    R.low = E("path", { fill: "none", stroke: "#d7e9e5", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.head = E("circle", { r: F.HD, fill: COL.teal }, g);
+    R.nose = E("circle", { r: 1.6, fill: COL.teal }, g);
+    R.leg1 = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 5.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.box = E("rect", { width: 15, height: 12, rx: 2, fill: "#e9eeec", stroke: "#7c8a87", "stroke-width": 1.2 }, g);
+    R.arm1u = E("path", { fill: "none", stroke: "#ffffff", "stroke-width": 6.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.arm1 = E("path", { fill: "none", stroke: COL.tealDark, "stroke-width": 4.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    return R;
+  }
+
+  function drawFigure(R, s) {
+    var F = FIG, Lf = lumbarFlex(s.flex), k = s.mixK;
+    var qa = poseQ(s.mixFrom, Lf, s.t, s.reduced), qb = poseQ(s.mixTo, Lf, s.t, s.reduced), q = {}, key;
+    for (key in qa) { q[key] = lerp(qa[key], qb[key], k); }
+    function wgt(names) {
+      var w = 0;
+      if (names.indexOf(s.mixFrom) >= 0) { w += 1 - k; }
+      if (names.indexOf(s.mixTo) >= 0) { w += k; }
+      return clamp(w, 0, 1);
+    }
+    var T = trunkPts(q.hx, q.hy, q.P, q.th, Lf), H = T.pts[0], S = T.S, Td = T.dir;
+    var neck = fstep(S, Td + q.nk, F.NK), head = fstep(neck, Td + q.nk, F.HD - 1.5);
+    A(R.trunk, "d", smooth(T.pts));
+    A(R.neck, "d", polyD([S, neck]));
+    A(R.low, "d", smooth(T.pts.slice(1, 5)));
+    A(R.head, "cx", n2(head[0])); A(R.head, "cy", n2(head[1]));
+    var nose = fstep(head, Td + q.nk + 82, F.HD + 0.6);
+    A(R.nose, "cx", n2(nose[0])); A(R.nose, "cy", n2(nose[1]));
+    function leg(hip, kn, dx) {
+      var td = q.P + 180 - hip, sd = td + kn, K = fstep([H[0] + dx, H[1]], td, F.TH), An = fstep(K, sd, F.SH);
+      return polyD([[H[0] + dx, H[1]], K, An, fstep(An, sd + q.ft, F.FT)]);
+    }
+    function arm(sh, el, dx) {
+      var ua = Td + 180 - sh, El = fstep([S[0] + dx, S[1]], ua, F.UA), Ha = fstep(El, ua - el, F.FA);
+      return { d: polyD([[S[0] + dx, S[1]], El, Ha]), hand: Ha };
+    }
+    A(R.leg2, "d", leg(q.h2, q.k2, 1.6));
+    A(R.leg1, "d", leg(q.h1, q.k1, 0));
+    var a1 = arm(q.s1, q.e1, 0), a2 = arm(q.s2, q.e2, 1.6);
+    A(R.arm2, "d", a2.d); A(R.arm1, "d", a1.d); A(R.arm1u, "d", a1.d);
+    A(R.box, "x", n2(a1.hand[0] - 7.5)); A(R.box, "y", n2(a1.hand[1] - 1));
+    op(R.box, wgt(["lift", "hinge"]));
+    A(R.stool, "d", "M" + pt([H[0] - 9, H[1] + 4.5]) + "L" + pt([H[0] + 11, H[1] + 4.5]) + "L" + pt([H[0] + 9, F.G]) + "L" + pt([H[0] - 7, F.G]) + "Z");
+    op(R.stool, wgt(["sit"]));
+    op(R.mat, wgt(["supine", "prone", "elbows", "pressup"]));
+  }
+
+  /* =====================================================================
+   * View from above: a cut through the affected disc. The front of the body
+   * is at the top and the patient's right is on the right of the picture.
+   * ===================================================================== */
+
+  var AX = { cx: 200, cy: 150, A: 94, B: 66, N: 72 };
+  var AX_CONC = [0.12, 0.11, 0.09, 0.06, 0.02];      /* the back edge is flatter lower down */
+  var AX_DOTS = [12, 14, 12, 9, 7];                  /* fewer strands remain in the sac lower down */
+
+  function axBase(phi, li) {
+    var c = Math.cos(phi), s = Math.sin(phi);
+    var r = 1 / Math.sqrt(c * c / (AX.A * AX.A) + s * s / (AX.B * AX.B));
+    var d = Math.atan2(Math.sin(phi - Math.PI / 2), Math.cos(phi - Math.PI / 2));
+    return r * (1 - AX_CONC[li] * Math.exp(-(d * d) / 0.38));
+  }
+  function axBroad(phi) {
+    var d = Math.atan2(Math.sin(phi - Math.PI / 2), Math.cos(phi - Math.PI / 2));
+    return 0.45 + 0.55 * Math.exp(-(d * d) / 1.3);
+  }
+  function axFocal(phi, phiH) {
+    var d = Math.atan2(Math.sin(phi - phiH), Math.cos(phi - phiH));
+    return Math.exp(-(d * d) / 0.045);
+  }
+  function axGeom(li) {
+    var my = AX.cy + axBase(Math.PI / 2, li);       /* back edge of the disc on the midline */
+    var sacCy = my + 5 + 22;
+    return { my: my, sacCy: sacCy, fy: sacCy + 12 };
+  }
+
+  var AXI = null;
+
+  function buildAxial(svg) {
+    reset(svg, "0 0 400 400");
+    var R = { svg: svg }, defs = E("defs", null, svg), k, g;
+    gradient(defs, "pinched-bone-a", 0, 0, 1, 1, [[0, "#fcf6e6"], [1, "#e8d8b2"]]);
+    dotPattern(defs, "pinched-dots-axial");
+    var bone = { fill: "url(#pinched-bone-a)", stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round" };
+    R.canal = E("path", { fill: "#fbf7ea" }, svg);
+    R.arch = E("path", bone, svg);
+    R.sap = [E("path", bone, svg), E("path", bone, svg)];
+    R.window = E("rect", { width: 22, height: 26, rx: 6, fill: "#fbf7ea", stroke: COL.boneLine, "stroke-width": 1, "stroke-dasharray": "2.5 2" }, svg);
+    R.disc = E("path", { fill: COL.ann, stroke: COL.annLine, "stroke-width": 1.4, "stroke-linejoin": "round" }, svg);
+    R.rings = [];
+    for (k = 0; k < 5; k++) {
+      R.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.9, opacity: 0.8 }, svg));
+    }
+    R.tears = [];
+    for (k = 0; k < 3; k++) {
+      R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg));
+    }
+    R.nucLine = E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.2 }, svg);
+    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, svg);
+    R.nuc = E("ellipse", { fill: COL.nuc }, svg);
+    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, svg);
+    R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.8, "stroke-linejoin": "round" }, svg);
+    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.3, "stroke-linejoin": "round" }, svg);
+    R.conus = E("ellipse", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1 }, svg);
+    R.dots = [];
+    for (k = 0; k < 14; k++) {
+      R.dots.push(E("circle", { r: 2.1, fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 0.8 }, svg));
+    }
+    R.medicine = E("circle", { fill: COL.med, stroke: COL.medLine, "stroke-width": 1.3, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }, svg);
+    R.halo = E("circle", { fill: COL.red, stroke: COL.redDark, "stroke-width": 1.5, "stroke-dasharray": "0.1 3.6", "stroke-linecap": "round" }, svg);
+    R.haloDots = E("circle", { fill: "url(#pinched-dots-axial)" }, svg);
+    R.ring = E("circle", { fill: "none", stroke: COL.red, "stroke-width": 2.2 }, svg);
+    R.root = [E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, svg),
+              E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, svg)];
+    R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, svg), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, svg)];
+    R.blobFill = [E("ellipse", { fill: COL.nuc }, svg), E("ellipse", { fill: COL.nuc }, svg)];
+    R.blobCore = [E("ellipse", { fill: COL.nuc }, svg), E("ellipse", { fill: COL.nuc }, svg)];
+    R.cells = [];
+    for (k = 0; k < 10; k++) {
+      R.cells.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.2 }, svg));
+    }
+    R.needle = E("g", null, svg);
+    R.needleShaft = E("line", { stroke: COL.steel, "stroke-width": 1.7, "stroke-linecap": "round" }, R.needle);
+    R.needleHub = E("line", { stroke: COL.teal, "stroke-width": 6, "stroke-linecap": "round" }, R.needle);
+    R.surg = E("g", null, svg);
+    R.surgShaft = E("line", { stroke: COL.steel, "stroke-width": 3, "stroke-linecap": "round" }, R.surg);
+    R.surgJaw = [E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg), E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg)];
+    R.surgPiece = E("ellipse", { fill: COL.nuc, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
+
+    g = R.labels = E("g", null, svg);
+    R.oFront = label(g, "Front", { anchor: "middle", size: 13, fill: COL.muted }); A(R.oFront, "x", 200); A(R.oFront, "y", 15);
+    R.oBack = label(g, "Back", { anchor: "middle", size: 13, fill: COL.muted }); A(R.oBack, "x", 200); A(R.oBack, "y", 394);
+    R.oRight = label(g, "Right", { anchor: "end", size: 14, weight: 700, fill: COL.teal }); A(R.oRight, "x", 393); A(R.oRight, "y", 112);
+    R.oLeft = label(g, "Left", { anchor: "start", size: 14, weight: 700, fill: COL.teal }); A(R.oLeft, "x", 7); A(R.oLeft, "y", 112);
+    R.lab = {};
+    ["Disc wall", "Soft center", "Nerve root", "Nerve sac", "Facet joint", "Lamina"].forEach(function (t) {
+      R.lab[t] = { line: leader(g), el: label(g, t) };
+    });
+    return R;
+  }
+
+  function drawAxial(R, s) {
+    var li = s.li, sg = s.sgn, h = s.hern, i, k, phi;
+    var e = sstep(2, 3, h), q = sstep(3, 4, h), soft = s.cells;
+    var C = [AX.cx, AX.cy], geo = axGeom(li);
+    var phiH = Math.PI / 2 - sg * rad(19), uh = [Math.cos(phiH), Math.sin(phiH)];
+    var phiD = Math.PI / 2 - sg * rad(30), d = [Math.cos(phiD), Math.sin(phiD)], pp = [-d[1], d[0]];
+    var grow = 1 + 0.025 * (s.load - 0.3);
+    var bb = 3.5 * sstep(0, 1, h), pf = 9.5 * sstep(1, 2, h) * (1 - 0.4 * e);
+    function rOut(ph) { return axBase(ph, li) * grow + bb * axBroad(ph) + pf * axFocal(ph, phiH); }
+
+    /* ----- static parts that depend on the level ----- */
+    var sy = geo.sacCy, my = geo.my;
+    A(R.canal, "d", "M" + [118, my - 26] + "Q" + [104, sy + 8] + " " + [150, sy + 22] + "Q" + [200, sy + 48] + " " + [250, sy + 22] + "Q" + [296, sy + 8] + " " + [282, my - 26] + "Z");
+    /* lamina and spinous process, with the two inferior articular processes */
+    A(R.arch, "d", "M" + [248, sy - 10] + "Q" + [258, sy - 14] + " " + [262, sy - 2] + "Q" + [268, sy + 16] + " " + [258, sy + 30] + "L" + [232, sy + 52] + "L" + [212, sy + 64] + "L" + [207, sy + 112] + "Q" + [200, sy + 122] + " " + [193, sy + 112] + "L" + [188, sy + 64] + "L" + [168, sy + 52] + "L" + [142, sy + 30] + "Q" + [132, sy + 16] + " " + [138, sy - 2] + "Q" + [142, sy - 14] + " " + [152, sy - 10] + "Q" + [158, sy + 14] + " " + [172, sy + 24] + "Q" + [200, sy + 42] + " " + [228, sy + 24] + "Q" + [242, sy + 14] + " " + [248, sy - 10] + "Z");
+    /* superior articular processes, which cup the joint from the outer side */
+    for (k = 0; k < 2; k++) {
+      var sx = k ? 1 : -1;
+      A(R.sap[k], "d", "M" + [200 + sx * 62, sy - 8] + "Q" + [200 + sx * 78, sy - 12] + " " + [200 + sx * 87, sy + 2] + "Q" + [200 + sx * 92, sy + 22] + " " + [200 + sx * 76, sy + 32] + "Q" + [200 + sx * 66, sy + 34] + " " + [200 + sx * 67, sy + 24] + "Q" + [200 + sx * 72, sy + 6] + " " + [200 + sx * 62, sy - 8] + "Z");
+    }
+
+    /* ----- disc wall and rings ----- */
+    var out = [], rk = [[], [], [], [], []], sc = [0.92, 0.84, 0.76, 0.68, 0.6], wk = [0.9, 0.72, 0.52, 0.32, 0.14];
+    for (i = 0; i < AX.N; i++) {
+      phi = i * 2 * Math.PI / AX.N;
+      var cph = Math.cos(phi), sph = Math.sin(phi);
+      var rb = axBase(phi, li) * grow + bb * axBroad(phi), fo = pf * axFocal(phi, phiH);
+      out.push([C[0] + (rb + fo) * cph, C[1] + (rb + fo) * sph]);
+      for (k = 0; k < 5; k++) {
+        rk[k].push([C[0] + (rb * sc[k] + fo * wk[k]) * cph, C[1] + (rb * sc[k] + fo * wk[k]) * sph]);
+      }
+    }
+    var dOut = smoothClosed(out);
+    A(R.disc, "d", dOut); A(R.wallOver, "d", dOut);
+    for (k = 0; k < 5; k++) { A(R.rings[k], "d", smoothClosed(rk[k])); }
+
+    /* ----- soft center, tongue, tears ----- */
+    var nc = add([C[0], C[1] + 5 + 2.5 * s.flex], mul(uh, 5 * sstep(0, 2, h)));
+    var nrx = 36 * (1 - 0.08 * e), nry = 25 * (1 - 0.08 * e);
+    ell(R.nucLine, nc, nrx, nry, 0); ell(R.nuc, nc, nrx, nry, 0);
+    var rApex = rOut(phiH), Xa = along(C, uh, rApex), X0 = along(C, uh, axBase(phiH, li) * grow);
+    var tipFull = along(C, uh, rApex - 3.8 * (1 - e));
+    var toNuc = unit(sub(tipFull, nc));
+    var tipNow = mix(along(nc, toNuc, 20), tipFull, sstep(0.5, 2, h));
+    var tw = 14 * sstep(0.5, 1.3, h), td = "M" + pt(nc) + "L" + pt(tipNow);
+    A(R.tongueLine, "d", td); A(R.tongueLine, "stroke-width", n2(tw + 2.6));
+    A(R.tongueFill, "d", td); A(R.tongueFill, "stroke-width", n2(tw));
+    op(R.tongueLine, sstep(0.5, 0.8, h)); op(R.tongueFill, sstep(0.5, 0.8, h));
+    for (k = 0; k < 3; k++) {
+      var tphi = phiH + (k - 1) * rad(12), tu = [Math.cos(tphi), Math.sin(tphi)], tn = [-tu[1], tu[0]];
+      var t0 = along(nc, unit(sub(along(C, tu, rOut(tphi)), nc)), 21);
+      var tEnd = along(C, tu, rOut(tphi) - 2.2), tl = dist(t0, tEnd) * s.tear, tdir = unit(sub(tEnd, t0)), pts = [], m;
+      for (m = 0; m <= 8; m++) {
+        pts.push(add(along(t0, tdir, tl * m / 8), mul(tn, (m % 2 ? 1.1 : -1.1) * (m > 0 && m < 8 ? 1 : 0) * (k === 1 ? 1 : -1))));
+      }
+      A(R.tears[k], "d", polyD(pts));
+      op(R.tears[k], sstep(0, 0.06, s.tear));
+    }
+
+    /* ----- the herniated piece ----- */
+    var neckC = along(Xa, d, -0.5), neckR = 4.6 * e * (1 - 0.62 * q);
+    var headC = along(Xa, d, 7.5 * e + 5.5 * q);
+    var headRx = 6.2 * e * (1 - 0.06 * q), headRy = 10.5 * e * (1 - 0.1 * q);
+    var rotD = deg(Math.atan2(d[1], d[0]));
+    var bc = [neckC, headC], brx = [neckR, headRx], bry = [neckR, headRy];
+    for (k = 0; k < 2; k++) {
+      ell(R.blobLine[k], bc[k], brx[k], bry[k], rotD);
+      ell(R.blobFill[k], bc[k], brx[k], bry[k], rotD);
+      ell(R.blobCore[k], bc[k], brx[k] * (1 - 0.3 * soft), bry[k] * (1 - 0.3 * soft), rotD);
+      op(R.blobLine[k], (1 - 0.7 * soft) * sstep(0, 0.1, e));
+      op(R.blobFill[k], (1 - 0.65 * soft) * sstep(0, 0.1, e));
+      op(R.blobCore[k], sstep(0, 0.1, e));
+    }
+
+    /* ----- pushing: first out of the disc wall, then behind the piece ----- */
+    var pres = sstep(0, 0.15, e);
+    var blobs = [
+      { u: 0, v: dot(sub(neckC, X0), d), rx: neckR, ry: neckR + 2 * pres },
+      { u: dot(sub(headC, X0), pp), v: dot(sub(headC, X0), d), rx: headRx, ry: headRy + 2 * pres }
+    ];
+    function pushed(p, margin) {
+      var rel = sub(p, C), r = len(rel), ph = Math.atan2(rel[1], rel[0]);
+      var need = rOut(ph) + margin, u, v, want;
+      if (need > r) { p = along(C, unit(rel), need); }
+      rel = sub(p, X0); u = dot(rel, pp); v = dot(rel, d);
+      want = profile(blobs, u);
+      if (want > 0 && want + margin > v) { p = along(p, d, want + margin - v); }
+      return p;
+    }
+
+    /* ----- nerve sac and the strands inside it ----- */
+    var sacPts = [];
+    for (i = 0; i < 40; i++) {
+      phi = i * 2 * Math.PI / 40;
+      sacPts.push(pushed([200 + 29 * Math.cos(phi), sy + 22 * Math.sin(phi)], 1.6));
+    }
+    A(R.sac, "d", smoothClosed(sacPts));
+    var nDots = AX_DOTS[li];
+    for (k = 0; k < 14; k++) {
+      var ga = k * 2.39996 + 0.6, gr = Math.sqrt((k + 0.6) / nDots) * 0.78;
+      if (li === 0) { gr = 0.5 + 0.36 * gr; }              /* leave room for the tip of the cord */
+      var dp = pushed([200 + 29 * gr * Math.cos(ga), sy + 22 * gr * Math.sin(ga)], 4);
+      A(R.dots[k], "cx", n2(dp[0])); A(R.dots[k], "cy", n2(dp[1]));
+      op(R.dots[k], k < nDots ? 1 : 0);
+    }
+    ell(R.conus, pushed([200, sy], 9), 8, 6.5, 0);
+    op(R.conus, li === 0 ? 1 : 0);
+
+    /* ----- the two nerve roots that pass down to the next opening ----- */
+    var rootR = 6.2, restAff = null, nowAff = null;
+    for (k = 0; k < 2; k++) {
+      var sk = k ? 1 : -1, ph2 = Math.PI / 2 - sk * rad(19), u2 = [Math.cos(ph2), Math.sin(ph2)];
+      var rest = along(C, u2, axBase(ph2, li) + 13.2), now = rest, squash = 0, rr = rootR;
+      if (sk === sg) {
+        now = pushed(rest, rootR + 0.6);
+        squash = clamp(dist(now, rest) / 9, 0, 1);
+        rr = rootR * (1 + 0.28 * s.swell);
+        restAff = rest; nowAff = now;
+      }
+      ell(R.root[k], now, rr * (1 - 0.28 * squash), rr * (1 + 0.12 * squash), rotD);
+      A(R.root[k], "fill", sk === sg ? COL.nerveLit : COL.nerve);
+    }
+    var swOn = sstep(0, 0.08, s.swell), painOn = sstep(0, 0.06, s.pain);
+    A(R.halo, "cx", n2(nowAff[0])); A(R.halo, "cy", n2(nowAff[1])); A(R.halo, "r", n2(rootR + 3 + 9 * s.swell));
+    A(R.halo, "fill-opacity", n2(0.1 + 0.22 * s.swell)); op(R.halo, swOn);
+    A(R.haloDots, "cx", n2(nowAff[0])); A(R.haloDots, "cy", n2(nowAff[1])); A(R.haloDots, "r", n2(rootR + 3 + 9 * s.swell));
+    op(R.haloDots, swOn * (0.25 + 0.45 * s.swell));
+    var wave = s.t * 0.9; wave -= Math.floor(wave);
+    A(R.ring, "cx", n2(nowAff[0])); A(R.ring, "cy", n2(nowAff[1]));
+    A(R.ring, "r", n2(s.reduced ? rootR + 4 : rootR + 2 + 12 * wave));
+    op(R.ring, painOn * (0.3 + 0.7 * s.pain) * (s.reduced ? 0.7 : Math.sin(Math.PI * wave)));
+
+    /* ----- immune cells ----- */
+    var pieceC = mix(Xa, headC, e), pieceR = lerp(6, (headRx + headRy) / 2, e) + 4.5;
+    for (k = 0; k < 10; k++) {
+      var wob = s.reduced ? 0 : 0.28 * Math.sin(s.t * 1.1 + k * 2.1), ang = k * 2 * Math.PI / 10 + 0.3 + wob;
+      var cr = pieceR * (1 - 0.18 * soft) * (k % 2 ? 1 : 1.18);
+      var cp = add(pieceC, add(mul(d, Math.cos(ang) * cr * 0.8), mul(pp, Math.sin(ang) * cr)));
+      A(R.cells[k], "cx", n2(cp[0])); A(R.cells[k], "cy", n2(cp[1]));
+      op(R.cells[k], clamp(soft * 10 - k * 0.8, 0, 1));
+    }
+
+    /* ----- tools ----- */
+    var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
+    var nTarget = [restAff[0] + sg * 16, restAff[1] + 1], nOut = [sg * 0.985, 0.17];
+    var nStart = along(nTarget, nOut, 150), nTip = mix(nStart, nTarget, sstep(0, 0.45, s.toolK));
+    line(R.needleShaft, nTip, along(nTip, nOut, 120));
+    line(R.needleHub, along(nTip, nOut, 120), along(nTip, nOut, 136));
+    op(R.needle, inj * sstep(0, 0.06, s.toolK));
+    var med = sstep(0.45, 1, s.toolK);
+    A(R.medicine, "cx", n2(lerp(nTarget[0], nowAff[0], 0.6))); A(R.medicine, "cy", n2(lerp(nTarget[1], nowAff[1], 0.6)));
+    A(R.medicine, "r", n2(6 + 20 * med));
+    A(R.medicine, "fill-opacity", n2(0.5 * sstep(0.45, 0.6, s.toolK)));
+    op(R.medicine, inj * sstep(0.45, 0.6, s.toolK));
+
+    var target = mix(Xa, headC, e), sEntry = [target[0] + sg * 6, 408];
+    var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
+    var sTip = mix(sEntry, target, goIn), sOut = unit(sub(sEntry, target)), sIn = mul(sOut, -1);
+    var jaw = rad(4 + 24 * (1 - sstep(0.36, 0.5, s.toolK)));
+    line(R.surgShaft, along(sTip, sOut, 4), along(sTip, sOut, 200));
+    for (k = 0; k < 2; k++) {
+      var j2 = (k ? 1 : -1) * jaw, cj = Math.cos(j2), sj = Math.sin(j2);
+      line(R.surgJaw[k], along(sTip, sOut, 4), add(along(sTip, sOut, 4), mul([sIn[0] * cj - sIn[1] * sj, sIn[0] * sj + sIn[1] * cj], 11)));
+    }
+    ell(R.surgPiece, along(sTip, sIn, 4), 4.4, 3.4, deg(Math.atan2(sOut[1], sOut[0])));
+    op(R.surgPiece, sstep(0.48, 0.58, s.toolK));
+    op(R.surg, cut * sstep(0, 0.06, s.toolK));
+    A(R.window, "x", n2(target[0] + sg * 6 - 11)); A(R.window, "y", n2(sy + 22));
+    op(R.window, cut * sstep(0, 0.12, s.toolK));
+
+    /* ----- labels ----- */
+    var full = s.labels === "full" ? 1 : 0, few = s.labels === "few" ? 1 : 0;
+    function put(name, x, y, anchor, ax, ay, on) {
+      var L = R.lab[name];
+      A(L.el, "x", n2(x)); A(L.el, "y", n2(y)); A(L.el, "text-anchor", anchor);
+      if (ax === null) { op(L.line, 0); }
+      else {
+        line(L.line, [x + (anchor === "start" ? -3 : anchor === "end" ? 3 : 0), y - 4], [ax, ay]);
+        op(L.line, on ? 0.85 : 0);
+      }
+      op(L.el, on ? 1 : 0);
+    }
+    var away = -sg, aAway = away > 0 ? "start" : "end", aNear = sg > 0 ? "start" : "end";
+    put("Disc wall", 200 + away * 118, 44, away > 0 ? "start" : "end", 200 + away * 74, AX.cy - 38, full || few);
+    put("Soft center", 200 + away * 4, AX.cy - 4, "middle", null, null, full);
+    put("Nerve root", nowAff[0] + sg * 34, nowAff[1] - 12, aNear, nowAff[0] + sg * 7, nowAff[1] - 3, full || few);
+    put("Nerve sac", 200 + away * 100, sy - 22, aAway, 200 + away * 24, sy - 2, full);
+    put("Facet joint", 200 + away * 102, sy + 44, aAway, 200 + away * 70, sy + 20, full);
+    put("Lamina", 200 + away * 74, sy + 72, aAway, 200 + away * 40, sy + 40, full);
+  }
+
+  /* =====================================================================
+   * Pain map: the body from the waist down, front and back side by side.
+   * All path points are written for the patient's right leg in the front
+   * figure. The back figure and the left leg are mirror images.
+   * ===================================================================== */
+
+  var MAP_HALF = [[40, 31], [25, 32], [22, 50], [18, 78], [17, 105], [19, 150], [22, 200], [25, 244], [24, 262],
+    [23, 296], [26, 345], [30, 386], [28, 402], [25, 419], [29, 428], [39, 430], [47, 426], [46.5, 408],
+    [45, 391], [49, 345], [50.5, 300], [49.5, 264], [50.5, 244], [52.5, 200], [54, 150], [55, 129]];
+  var MAP_SPOT = [49, 51];
+  /* Each segment: view ("F" or "B"), points, stroke width, and the part of
+     `reach` over which it grows. */
+  var MAP_PATHS = [
+    [ { v: "B", w: 12, r: [0, 0.3], p: [[49, 51], [38, 56], [27, 62], [19, 68]] },
+      { v: "F", w: 13, r: [0.3, 1], p: [[19, 70], [29, 88], [38, 108], [42, 132], [42, 160]] } ],
+    [ { v: "B", w: 12, r: [0, 0.18], p: [[49, 51], [37, 58], [26, 66], [18, 74]] },
+      { v: "F", w: 14, r: [0.18, 1], p: [[18, 76], [27, 100], [34, 140], [38, 190], [40, 246]] } ],
+    [ { v: "B", w: 12, r: [0, 0.14], p: [[49, 52], [37, 62], [26, 72], [17, 82]] },
+      { v: "F", w: 12, r: [0.14, 1], p: [[17, 84], [25, 115], [32, 165], [37, 220], [42, 256], [46, 300], [46, 350], [44, 390]] } ],
+    [ { v: "B", w: 12, r: [0, 0.85], p: [[49, 52], [38, 72], [27, 100], [22, 140], [23, 195], [26, 245], [25, 300], [29, 350], [31, 388]] },
+      { v: "F", w: 11, r: [0.12, 1], p: [[19, 100], [21, 150], [24, 200], [27, 246], [28, 290], [32, 340], [37, 388], [41, 408], [45, 424]] } ],
+    [ { v: "B", w: 14, r: [0, 0.95], p: [[49, 52], [41, 75], [37, 100], [36, 150], [37, 205], [37, 255], [36, 305], [37, 355], [35, 392], [31, 410], [28, 422]] },
+      { v: "F", w: 7, r: [0.86, 1], p: [[29, 400], [27, 412], [27, 424]] } ]
+  ];
+  var MAP_POLY = null;
+
+  function mapX(x, view, sg) {
+    if (view === "F") { return sg > 0 ? x : 110 - x; }
+    return sg > 0 ? 220 - x : 110 + x;
+  }
+
+  var MAPV = null;
+
+  function buildMap(svg) {
+    reset(svg, "0 0 220 460");
+    var R = { svg: svg }, defs = E("defs", null, svg), i, k, g, pts = [], dF, dB;
+    dotPattern(defs, "pinched-dots-map");
+    for (i = 0; i < MAP_HALF.length; i++) { pts.push(MAP_HALF[i]); }
+    for (i = MAP_HALF.length - 2; i >= 0; i--) { pts.push([110 - MAP_HALF[i][0], MAP_HALF[i][1]]); }
+    pts.push([55, 30.5]);
+    dF = smoothClosed(pts);
+    dB = smoothClosed(pts.map(function (p) { return [p[0] + 110, p[1]]; }));
+    E("path", { d: dF }, E("clipPath", { id: "pinched-clip-f" }, defs));
+    E("path", { d: dB }, E("clipPath", { id: "pinched-clip-b" }, defs));
+    var skin = { fill: "#eef3f1", stroke: "#7f918e", "stroke-width": 1.4, "stroke-linejoin": "round" };
+    var mark = { fill: "none", stroke: "#9aaaa7", "stroke-width": 1.1, "stroke-linecap": "round" };
+    E("path", Object.assign({ d: dF }, skin), svg);
+    E("path", Object.assign({ d: dB }, skin), svg);
+    E("path", Object.assign({ d: "M31 250q6 -5 12 0M67 250q6 -5 12 0M55 112v14M52.5 52a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" }, mark), svg);
+    E("path", Object.assign({ d: "M165 34v58M165 92v36M140 124q12 9 24 2M190 124q-12 9 -24 2M140 252h13M177 252h13M143 398q4 6 8 0M179 398q4 6 8 0" }, mark), svg);
+
+    R.layers = { F: E("g", { "clip-path": "url(#pinched-clip-f)" }, svg), B: E("g", { "clip-path": "url(#pinched-clip-b)" }, svg) };
+    R.spot = E("ellipse", { rx: 10, ry: 7.5, fill: COL.red }, R.layers.B);
+    R.spotDots = E("ellipse", { rx: 10, ry: 7.5, fill: "url(#pinched-dots-map)" }, R.layers.B);
+    R.seg = [];
+    for (k = 0; k < 2; k++) {
+      R.seg.push({
+        base: { F: E("path", { fill: "none", stroke: COL.red, "stroke-linecap": "round", "stroke-linejoin": "round" }, R.layers.F),
+                B: E("path", { fill: "none", stroke: COL.red, "stroke-linecap": "round", "stroke-linejoin": "round" }, R.layers.B) },
+        dots: { F: E("path", { fill: "none", stroke: "url(#pinched-dots-map)", "stroke-linecap": "round", "stroke-linejoin": "round" }, R.layers.F),
+                B: E("path", { fill: "none", stroke: "url(#pinched-dots-map)", "stroke-linecap": "round", "stroke-linejoin": "round" }, R.layers.B) }
+      });
+    }
+    R.pulses = [];
+    for (k = 0; k < 4; k++) {
+      R.pulses.push(E("circle", { r: 3.4, fill: "#ffffff", stroke: COL.red, "stroke-width": 2 }, svg));
+    }
+    g = E("g", null, svg);
+    function fixed(text, x, y, anchor, size, weight) {
+      var e = label(g, text, { anchor: anchor, size: size || 13, weight: weight || 600, fill: COL.muted });
+      A(e, "x", x); A(e, "y", y);
+    }
+    fixed("Front", 55, 18, "middle", 13, 700); fixed("Back", 165, 18, "middle", 13, 700);
+    fixed("Right", 33, 449, "middle"); fixed("Left", 78, 449, "middle");
+    fixed("Left", 142, 449, "middle"); fixed("Right", 187, 449, "middle");
+
+    if (!MAP_POLY) {
+      MAP_POLY = MAP_PATHS.map(function (segs) {
+        return segs.map(function (sg) {
+          var poly = sampleCurve(sg.p, 8);
+          return { poly: poly, cum: cumLen(poly) };
+        });
+      });
+    }
+    return R;
+  }
+
+  function drawMap(R, s) {
+    var segs = MAP_PATHS[s.li], polys = MAP_POLY[s.li], sg = s.sgn, k, i, v, other;
+    var painOn = sstep(0, 0.06, s.pain);
+    var sx = mapX(MAP_SPOT[0], "B", sg);
+    var grow = 0.85 + 0.25 * s.pain;
+    A(R.spot, "cx", n2(sx)); A(R.spot, "cy", MAP_SPOT[1]);
+    A(R.spot, "rx", n2(10 * grow)); A(R.spot, "ry", n2(7.5 * grow));
+    A(R.spotDots, "cx", n2(sx)); A(R.spotDots, "cy", MAP_SPOT[1]);
+    A(R.spotDots, "rx", n2(10 * grow)); A(R.spotDots, "ry", n2(7.5 * grow));
+    op(R.spot, painOn * (0.25 + 0.4 * s.pain));
+    op(R.spotDots, painOn * (0.45 + 0.5 * s.pain));
+
+    for (k = 0; k < 2; k++) {
+      var sd = segs[k], P = polys[k];
+      var frac = clamp((s.reach - sd.r[0]) / (sd.r[1] - sd.r[0]), 0, 1);
+      var part = partial(P.poly, P.cum, frac), pts = [];
+      for (i = 0; i < part.length; i++) { pts.push([mapX(part[i][0], sd.v, sg), part[i][1]]); }
+      var dd = polyD(pts), shown = painOn * sstep(0, 0.05, frac);
+      v = sd.v; other = v === "F" ? "B" : "F";
+      A(R.seg[k].base[v], "d", dd); A(R.seg[k].dots[v], "d", dd);
+      A(R.seg[k].base[v], "stroke-width", sd.w); A(R.seg[k].dots[v], "stroke-width", sd.w);
+      op(R.seg[k].base[v], shown * (0.22 + 0.4 * s.pain));
+      op(R.seg[k].dots[v], shown * (0.45 + 0.5 * s.pain));
+      op(R.seg[k].base[other], 0); op(R.seg[k].dots[other], 0);
+
+      /* two pulses travel down each segment, from the back toward the foot */
+      for (i = 0; i < 2; i++) {
+        var c = R.pulses[k * 2 + i];
+        var ph = s.t * 0.42 + i / 2; ph -= Math.floor(ph);
+        var at = s.reach * ph;                                   /* position in units of reach */
+        var loc = (at - sd.r[0]) / (sd.r[1] - sd.r[0]);
+        var vis = (loc > 0 && loc < 1) ? sstep(0, 0.1, loc) * sstep(0, 0.1, 1 - loc) : 0;
+        var pp = pointAt(P.poly, P.cum, clamp(loc, 0, 1) * P.cum[P.cum.length - 1]);
+        A(c, "cx", n2(mapX(pp[0], sd.v, sg))); A(c, "cy", n2(pp[1]));
+        op(c, s.reduced ? 0 : painOn * (0.35 + 0.65 * s.pain) * Math.sin(Math.PI * ph) * vis);
+      }
+    }
+  }
+
+  /* =====================================================================
+   * Public object
+   * ===================================================================== */
+
+  window.PinchedScene = {
+    version: "1.0.0",
+    poses: POSES.slice(),
+    mount: function (els) {
+      els = els || {};
+      SIDE = els.side ? buildSide(els.side) : null;
+      AXI = els.axial ? buildAxial(els.axial) : null;
+      MAPV = els.map ? buildMap(els.map) : null;
+    },
+    draw: function (state) {
+      var s = normalize(state);
+      if (SIDE) { drawSide(SIDE, s); }
+      if (AXI) { drawAxial(AXI, s); }
+      if (MAPV) { drawMap(MAPV, s); }
+    }
+  };
+})();
