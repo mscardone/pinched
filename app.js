@@ -573,6 +573,15 @@
   if (!applyLink(location.hash, false)) { kick(); }
   render();
 
+  if ($("ver") && self.PINCHED_VERSION) { $("ver").textContent = "Version " + self.PINCHED_VERSION; }
+
+  /* Offline support. The worker only handles this app's own folder. */
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () { /* the app works without it */ });
+    });
+  }
+
   /* A small handle for tests and screenshots. It is not used by the page. */
   window.PinchedApp = {
     ui: U, state: S, render: render, kick: kick,

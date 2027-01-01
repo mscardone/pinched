@@ -6,6 +6,10 @@
 <title>Pinched | Back and leg pain explained</title>
 <meta name="description" content="Pinched is an animated, plain-language guide to a herniated disc in the lower back: how a disc herniates, why the pain travels down the leg, and how it heals. Created by Cardone Medical Consulting.">
 <meta name="theme-color" content="#145C60">
+<link rel="icon" href="favicon.ico?v=1" sizes="any">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<link rel="manifest" href="site.webmanifest">
 <meta property="og:title" content="Pinched | Back and leg pain explained">
 <meta property="og:description" content="Watch how a disc in the lower back herniates, why the leg hurts, and how the body heals.">
 <link rel="preload" href="brand/fonts/nunito-bold.ttf" as="font" type="font/ttf" crossorigin>
@@ -32,7 +36,8 @@ header.top .title h1{margin:0;font-size:1.6rem;letter-spacing:-.5px;font-weight:
 header.top .title span{font-size:.64rem;color:var(--sea);letter-spacing:1.4px;text-transform:uppercase}
 .helpbtn{margin-left:auto;flex:0 0 auto;border:2px solid #fff;background:var(--red);color:#fff;font-weight:700;border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer;font-size:.95rem;touch-action:manipulation}
 .helpbtn:hover{background:#a93323}
-@media(min-width:480px){header.top{padding:10px 16px;gap:12px}header.top .title h1{font-size:1.85rem}header.top .title span{font-size:.74rem;letter-spacing:2px}}
+@media(max-width:359px){header.top .mark{display:none}}
+@media(min-width:480px){header.top{padding:10px 16px;gap:12px}header.top .mark{width:48px;height:48px}header.top .title h1{font-size:1.85rem}header.top .title span{font-size:.74rem;letter-spacing:2px}}
 
 main{max-width:600px;margin:0 auto;padding:0 12px 40px}
 @media(min-width:900px){main{max-width:980px}}
@@ -152,6 +157,7 @@ footer .inner{max-width:600px;margin:0 auto;display:flex;flex-direction:column;g
 footer .lockup{width:250px;height:auto}
 footer p{margin:0}
 footer a{color:var(--sea)}
+footer .ver{color:var(--sea);font-size:.78rem}
 @media(min-width:900px){footer .inner{max-width:956px}}
 @media(min-width:1180px){footer .inner{max-width:1216px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -160,6 +166,7 @@ footer a{color:var(--sea)}
 <body>
 
 <header class="top">
+  <img class="mark" src="brand/pinched-symbol-ivory.svg" alt="" width="44" height="44">
   <div class="title"><h1>Pinched</h1><span>Back and leg pain explained</span></div>
   <button type="button" class="helpbtn" id="helpbtn" aria-haspopup="dialog">Get help now</button>
 </header>
@@ -431,6 +438,7 @@ footer a{color:var(--sea)}
     <p>Pinched was created by M. Scott Cardone, MD, a physician board certified in emergency medicine and internal medicine, as a bedside teaching tool for patients.</p>
     <p>The animation is a simplified illustration and is not a diagnostic tool. It is for educational use only, and it does not replace a visit with your own clinician. © 2027 Cardone Medical Consulting, LLC. All rights reserved.</p>
     <p>Tip: tap Pause at any time to freeze the picture, and use ½ or ¼ speed to follow the motion more easily.</p>
+    <div class="ver" id="ver"></div>
   </div>
 </footer>
 
