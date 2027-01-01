@@ -1,5 +1,5 @@
 /*
- * Pinched scene: placeholder artwork and motion.
+ * Pinched scene: linked sagittal, axial and pain illustrations.
  *
  * This file follows the contract in docs/SCENE_BRIEF.md. It is a classic
  * script that defines window.PinchedScene with version, mount, draw and poses.
@@ -25,12 +25,12 @@
   var FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
   var COL = {
-    bone: "url(#pinched-bone)", boneLine: "#b39a68", boneGhost: "#efe2c4",
-    ann: "#aebccb", annLine: "#6c8399", nuc: "#c4e6df", nucLine: "#4f9d92",
-    sac: "#edf2f5", sacLine: "#8799a4", cord: "#f3e4a4", cordLine: "#bfa040",
-    nerve: "#f1d672", nerveLine: "#b3922c", nerveLit: "#ffd23f",
-    red: "#c8402f", redDark: "#8e2417", teal: "#145C60", tealDark: "#0e4548",
-    sea: "#A7CEC7", ink: "#1f2b2b", muted: "#55625f", tear: "#34434f",
+    boneLine: "#ab8056",
+    annLine: "#4c6887", nucLine: "#4f9d92",
+    sacLine: "#8799a4", cord: "#f3e4a4", cordLine: "#bfa040",
+    nerve: "#ffdb68", nerveLine: "#aa7017", nerveLit: "#ffd23f",
+    red: "#c8402f", redDark: "#8e2417", teal: "#145C60",
+    sea: "#A7CEC7", ink: "#11565b", muted: "#55625f", tear: "#34434f",
     med: "#8fc7e8", medLine: "#3f86b5", steel: "#46555a"
   };
 
@@ -165,7 +165,7 @@
     return e;
   }
   function leader(parent) {
-    return E("line", { stroke: COL.muted, "stroke-width": 0.9, "stroke-linecap": "round" }, parent);
+    return E("line", { stroke: COL.teal, "stroke-width": 1.15, "stroke-linecap": "round" }, parent);
   }
   function textW(s, size) { return s.length * (size || LAB) * 0.56; }
 
@@ -184,6 +184,72 @@
     var p = E("pattern", { id: id, width: 5, height: 5, patternUnits: "userSpaceOnUse" }, defs);
     E("circle", { cx: 1.3, cy: 1.3, r: 0.95, fill: COL.redDark }, p);
     E("circle", { cx: 3.8, cy: 3.8, r: 0.95, fill: COL.redDark }, p);
+  }
+
+  /* Paint servers are local to each SVG so a hidden tab can never
+     suppress the shading in the other two views. */
+  function wash(defs, id, colors) {
+    var g = E("radialGradient", { id: id, cx: "42%", cy: "35%", r: "70%" }, defs);
+    colors.forEach(function (color, i) {
+      E("stop", { offset: i / (colors.length - 1), "stop-color": color }, g);
+    });
+    return "url(#" + id + ")";
+  }
+  function materials(defs, suffix) {
+    /* A tile of tiny asymmetric marrow spaces. Each pit has a warm
+       occluded edge and a narrow rim catching the light from above. */
+    var p = E("pattern", { id: "marrow" + suffix, patternUnits: "userSpaceOnUse",
+      width: 31, height: 29, patternTransform: "rotate(13)" }, defs);
+    var pits = ["", "", ""];
+    for (var j = 1; j <= 258; j++) {
+      var x = 31 * ((j * 0.754877666) % 1), y = 29 * ((j * 0.569840291) % 1);
+      var size = 0.27 + 0.68 * Math.pow(Math.sin(42*j), 4);
+      var skew = 0.46 * Math.sin(j*7);
+      var corners = [[-0.8,0],[0,-1.32],[0.68,-0.55],[0.56,0.8],[-0.52,1.08]];
+      pits[j%3] += smoothClosed(corners.map(function (c) {
+        return [x + (c[0]+skew*c[1])*size, y+c[1]*size];
+      }));
+    }
+    pits.forEach(function (d, i) {
+      E("path", { d:d, fill:"#fffdf4", transform:"translate(0.15 0.39)" }, p);
+      E("path", { d:d, fill:["#c49463","#b08556","#d09a5f"][i] }, p);
+    });
+    gradient(defs, "bevel"+suffix, 0, 0, 0.22, 1,
+      [[0,"#fffbec"],[0.36,"#f8dfc0"],[0.76,"#d9ae84"],[1,"#aa744a"]]);
+    gradient(defs, "facet"+suffix, 0, 0, 0.8, 1,
+      [[0,"#717281"],[0.46,"#e6e6e7"],[0.7,"#a9acbc"],[1,"#616579"]]);
+    return {
+      defs: defs, suffix: suffix, count: 0,
+      bevel: "url(#bevel"+suffix+")", facet: "url(#facet"+suffix+")",
+      socket: wash(defs, "socket"+suffix, ["#875432","#b98553","#dbad80","#ffebcd"]),
+      bone: wash(defs, "bone" + suffix, ["#fff8e7","#ffefd6","#f5ddbe","#e3bc96","#fff2d8"]),
+      wall: wash(defs, "wall" + suffix, ["#e4eff7","#abc6df","#809bbc","#536e8e"]),
+      gel: wash(defs, "gel" + suffix, ["#effffa","#a5dfd6","#61afa8","#377e81"]),
+      fluid: wash(defs, "fluid" + suffix, ["#ebf6fa","#b1ceda","#7c9bad"]),
+      nerve: wash(defs, "root" + suffix, ["#fff8ac","#ffd84a","#e89519"]),
+      hot: wash(defs, "hot" + suffix, ["#ffdda0","#ff8050","#c8402f"]),
+      cell: wash(defs, "cell" + suffix, ["#287b82","#c0ece6","#ffffff","#47878c"]),
+      pores: "url(#marrow" + suffix + ")"
+    };
+  }
+
+  function cortex(g, d, paint, name) {
+    var id = "cortex" + paint.suffix + paint.count++;
+    var clip = E("clipPath", { id:id }, paint.defs);
+    var mask = E("path", { d:d }, clip);
+    var attrs = { d:d, fill:paint.bone, stroke:"#a47852", "stroke-width":0.68 };
+    if (name) { attrs["data-part"] = "bone"; attrs["data-bone"] = name; }
+    var edge = E("path", attrs, g);
+    var inner = E("g", { "clip-path":"url(#"+id+")" },g);
+    var layers = [mask,edge,E("path", { d:d, fill:paint.pores, opacity:0.28 },inner)];
+    /* Work inwards from the true cut boundary so the soft bevel
+       never increases the silhouette or bridges the disc space. */
+    [[10,"#ad7045",0.07],[7,"#ffedcf",0.5],[4.6,"#fffaf0",0.86],
+     [3.6,paint.bevel,1],[1.4,"#945e38",0.42],[0.77,"#fff3de",0.72]].forEach(function (pass) {
+      layers.push(E("path", { d:d, fill:"none", stroke:pass[1], opacity:pass[2],
+        "stroke-width":pass[0], "stroke-linejoin":"round" },inner));
+    });
+    return function (path) { layers.forEach(function (layer) { A(layer,"d",path); }); };
   }
 
   /* ---------- state ---------- */
@@ -298,17 +364,16 @@
   }
 
   function bodyPath(D, H) {
-    var a = D / 2, b = H / 2, c = 3.6, w = 2.6;
+    var a = D / 2, b = H / 2, c = 4, w = 4.3;
     return "M" + [-a + c, -b] + "L" + [a - c, -b] + "Q" + [a, -b, a, -b + c] +
       "Q" + [a - w, 0, a, b - c] + "Q" + [a, b, a - c, b] + "L" + [-a + c, b] +
       "Q" + [-a, b, -a, b - c] + "Q" + [-a + w, 0, -a, -b + c] + "Q" + [-a, -b, -a + c, -b] + "Z";
   }
   function archPath(v) {
-    var x = v.xl, L = v.sp, t = -0.10 * v.H, b = 0.42 * v.H;
-    return "M" + [n2(x), n2(t - 4)] + "L" + [n2(x + 9), n2(t - 5)] +
-      "L" + [n2(x + L - 6), n2(t + 3)] +
-      "Q" + [n2(x + L + 3), n2((t + b) / 2 + 5), n2(x + L - 7), n2(b + 3)] +
-      "L" + [n2(x + 13), n2(b - 1)] + "L" + [n2(x + 4), n2(b + 6)] + "L" + [n2(x), n2(b + 2)] + "Z";
+    var x = v.xl, L = v.sp;
+    return smoothClosed([[x,-4],[x+3,-13],[x+11,-12],[x+17,-5],
+      [x+L*0.76,-5],[x+L-3,-3],[x+L+1,4],[x+L,13],[x+L-6,17],
+      [x+L*0.66,13],[x+14,14],[x+9,20],[x+3,20],[x,13]]);
   }
   function sacrumPath() {
     var p = [
@@ -325,16 +390,40 @@
 
   var SIDE = null;
 
+  /* Blend one sector of an ellipse into a taper. The outline is
+     continuous at the shoulders, including before the fissure opens. */
+  function nucleusPath(center, rx, ry, rotation, tip, width, growth) {
+    var u = [Math.cos(rotation), Math.sin(rotation)], v = [-u[1], u[0]];
+    var delta = sub(tip, center);
+    var bearing = Math.atan2(dot(delta, v) / ry, dot(delta, u) / rx);
+    var normal = unit([-delta[1], delta[0]]), points = [];
+    for (var i = -24; i < 24; i++) {
+      var a = i * Math.PI / 24, t = a + bearing;
+      var p = add(along(center, u, rx * Math.cos(t)), mul(v, ry * Math.sin(t)));
+      var weight = growth * Math.exp(-Math.pow(a / (0.8 - 0.38 * growth), 2));
+      points.push(mix(p, along(tip, normal, width * Math.sin(5 * a)), weight));
+    }
+    return smoothClosed(points);
+  }
+
   function buildSide(svg) {
     reset(svg, "0 0 400 520");
     var R = { svg: svg }, defs = E("defs", null, svg), i, j, o, g, k;
-    gradient(defs, "pinched-bone", 0, 0, 1, 1, [[0, "#fcf6e6"], [1, "#e8d8b2"]]);
-    gradient(defs, "pinched-ann", 0, 0, 0, 1, [[0, "#c2cfdb"], [1, "#9cafc1"]]);
-    gradient(defs, "pinched-nuc", 0, 0, 0, 1, [[0, "#daf1ec"], [1, "#b3dcd3"]]);
+    var paint = materials(defs, "Side");
+    gradient(defs, "pinched-ann", 0, 0, 0.2, 1, [[0,"#4e6685"],[0.27,"#a4bdd5"],[0.52,"#cddfed"],[0.8,"#91acc9"],[1,"#536f8f"]]);
     dotPattern(defs, "pinched-dots-side");
 
     var cam = R.cam = E("g", null, svg);
 
+    /* The epidural fat is visible between the endplates and dura.
+       Paint it behind bone and disc so their edges mask it naturally. */
+    gradient(defs,"canal-depth",0,0,1,0,[[0,"#b68965"],[0.46,"#f6dec0"],[1,"#ba936f"]]);
+    R.bed = E("path",{fill:"url(#canal-depth)",opacity:0.77},cam);
+    R.dura = E("path",{fill:"none",stroke:"#fff9ef","stroke-width":2.2},cam);
+    var recess = E("linearGradient",{id:"joint-depth",x1:0,y1:0,x2:0,y2:1},defs);
+    [[0,"#e4ba92",1],[0.4,"#ffebcd",1],[0.75,"#f5d4af",0.96],[1,"#edc299",0]].forEach(function (t) {
+      E("stop",{offset:t[0],"stop-color":t[1],"stop-opacity":t[2]},recess);
+    });
     /* discs */
     var gD = E("g", null, cam);
     R.discs = [];
@@ -342,21 +431,20 @@
       o = {};
       o.ann = E("path", { fill: "url(#pinched-ann)", stroke: COL.annLine, "stroke-width": 1.1, "stroke-linejoin": "round" }, gD);
       o.rings = [];
-      for (k = 0; k < 4; k++) {
-        o.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.8, opacity: 0.75 }, gD));
+      for (k = 0; k < 10; k++) {
+        o.rings.push(E("path", { fill: k%2 ? "#6082a6" : "#d1e6fb", "fill-opacity":0.16,
+          stroke: k%2 ? "#587797" : "#e1effb", "stroke-width":0.48, opacity:0.76 },gD));
       }
-      o.nuc = E("ellipse", { fill: "url(#pinched-nuc)", stroke: COL.nucLine, "stroke-width": 1 }, gD);
+      o.nuc = E("ellipse", { fill: paint.gel, stroke: COL.nucLine, "stroke-width": 1 }, gD);
       R.discs.push(o);
     }
-    /* inside the affected disc: the center pushing into the tears */
+    /* The nucleus follows the fissure inside the affected disc. */
     g = E("g", null, cam);
     R.tears = [];
     for (k = 0; k < 3; k++) {
       R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1, "stroke-linecap": "round", "stroke-linejoin": "round" }, g));
     }
-    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, g);
-    R.nucFill = E("ellipse", { fill: "url(#pinched-nuc)" }, g);
-    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, g);
+    R.nucFill = E("path", { fill:paint.gel, stroke:COL.nucLine, "stroke-width":0.5 }, g);
     R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.5, "stroke-linecap": "round" }, g);
 
     /* bones: arch behind, then the body */
@@ -365,22 +453,34 @@
     for (i = 0; i < 7; i++) {
       g = E("g", null, gV);
       if (i < 6) {
-        E("path", { d: archPath(VERT[i]), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.2, "stroke-linejoin": "round", "data-part": "bone", "data-bone": VERT[i].n }, g);
-        E("path", { d: bodyPath(VERT[i].D, VERT[i].H), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round", "data-part": "bone", "data-bone": VERT[i].n }, g);
+        var v = VERT[i], x = v.xl, w = v.D / 2 - 3, y = v.H / 2 - 1.6;
+        cortex(g, archPath(v), paint, v.n);
+        cortex(g, bodyPath(v.D, v.H), paint, v.n);
+        [-1,1].forEach(function (sign) {
+          var lip = "M"+[-w,sign*y]+" q"+[w,-sign*2.5,2*w,0];
+          E("path", { d:lip, stroke:"#93613f", "stroke-width":1.7, opacity:0.34, fill:"none" },g);
+          E("path", { d:lip, transform:"translate(0 "+(-sign*0.78)+")",
+            stroke:"#fff9e7", "stroke-width":0.7, fill:"none" },g);
+        });
       } else {
-        E("path", { d: sacrumPath(), fill: COL.bone, stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round", "data-part": "bone", "data-bone": "S1" }, g);
+        cortex(g, sacrumPath(), paint, "S1");
+        for (k = 0; k < 3; k++) {
+          E("ellipse", { rx: 5-k*0.65, ry: 9-k, fill: paint.socket, stroke:"#ffecd1", "stroke-width":0.8,
+            transform:"translate("+(20+14*k)+" "+(18+24*k)+") rotate(-28)" }, g);
+        }
       }
       R.vg.push(g);
     }
 
     /* nerve sac, cord, cauda equina, roots */
-    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.1, "stroke-linejoin": "round" }, cam);
-    R.strands = [];
+    R.sac = E("path", { fill: paint.fluid, stroke: COL.sacLine, "stroke-width": 1.1, "stroke-linejoin": "round" }, cam);
+    R.strands = []; R.filaments = [];
     for (k = 0; k < 6; k++) {
-      R.strands.push(E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 1.25, "stroke-linecap": "round", opacity: 0.9 }, cam));
+      R.filaments.push(E("path", { fill:"none", stroke:"#835b24", "stroke-width":2.05, opacity:0.48 },cam));
+      R.strands.push(E("path", { fill: "none", stroke: k%2 ? "#ffe886" : "#ffd449", "stroke-width": 1.55, "stroke-linecap": "round", opacity: 0.9 }, cam));
     }
     R.cord = E("path", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1, "stroke-linejoin": "round" }, cam);
-    R.rootUnder = []; R.rootOver = [];
+    R.rootUnder = []; R.rootOver = []; R.rootLight = [];
     for (i = 0; i < 6; i++) {
       R.rootUnder.push(E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam));
     }
@@ -388,36 +488,58 @@
       R.rootOver.push(E("path", { fill: "none", stroke: COL.nerve, "stroke-width": 3.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam));
     }
 
-    /* ghosted pedicles and facet outlines, which sit to the side of the cut */
+    for (i = 0; i < 6; i++) {
+      R.rootLight.push(E("path", { fill:"none", stroke:"#fff6b3", "stroke-width":1.25,
+        transform:"translate(-0.58 -0.5)", "stroke-linecap":"round" },cam));
+    }
+    /* Facets behind the plane of section. */
     var gG = E("g", null, cam);
     for (i = 0; i < 7; i++) {
       g = E("g", null, gG);
-      var v = VERT[i];
+      v = VERT[i];
       if (i < 6) {
-        E("rect", { x: n2(v.D / 2 - 3), y: n2(-v.H / 2 + 4), width: n2(v.xl + 3 - (v.D / 2 - 3)), height: n2(0.36 * v.H), rx: 5, fill: COL.boneGhost, "fill-opacity": 0.42, stroke: COL.boneLine, "stroke-width": 0.9, "stroke-dasharray": "3 2.4" }, g);
-        E("ellipse", { cx: n2(v.xl + 7), cy: n2(v.H / 2 + 7 * U), rx: n2(4.2 * U), ry: n2(9.5 * U), transform: "rotate(6 " + n2(v.xl + 7) + " " + n2(v.H / 2 + 7 * U) + ")", fill: COL.boneGhost, "fill-opacity": 0.8, stroke: COL.boneLine, "stroke-width": 1 }, g);
+        E("path", { d:"M"+v.xl+" 7 c0 12 -2 22 8 27 q11 6 10 -6 q-1 -13 -7 -18",
+          fill:paint.bone, stroke:"#c79870", "stroke-width":0.54 }, g);
       }
-      E("ellipse", { cx: n2(v.xl + 1.5), cy: n2(-v.H / 2 - 1), rx: n2(4.2 * U), ry: n2(8 * U), transform: "rotate(-8 " + n2(v.xl + 1.5) + " " + n2(-v.H / 2 - 1) + ")", fill: COL.boneGhost, "fill-opacity": 0.8, stroke: COL.boneLine, "stroke-width": 1 }, g);
+      var joint = E("g", { transform:"translate("+v.xl+" 0)" },g);
+      E("path", { d:"M0 2 C-4 -20 -3 -35 6 -39 Q14 -43 18 -34 C20 -25 7 -20 13 5",
+        fill:"url(#joint-depth)" },joint);
+      E("path", { d:"M-1 -12 C-3 -24 -2 -35 6 -39 Q14 -43 18 -34 C20 -25 7 -20 10 -10",
+        fill:"none", stroke:"#bb8b5e", "stroke-width":0.46 },joint);
+      E("path", { d:"M1 -18 C1 -31 9 -39 17 -34 Q20 -32 18 -26 C12 -33 6 -25 1 -18Z",
+        fill:paint.facet, stroke:"#857777", "stroke-width":0.5 },joint);
+      E("path", { d:"M1 -19 Q7 -38 17 -33", fill:"none", stroke:"#fff", "stroke-width":0.55 },joint);
       R.gg.push(g);
     }
 
     /* irritation, the lit root and the herniated piece */
-    R.halo = E("ellipse", { fill: COL.red, stroke: COL.redDark, "stroke-width": 1.3, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }, cam);
+    var flare = E("radialGradient",{id:"irritation"},defs);
+    [0,0.45,1].forEach(function (t) {
+      E("stop",{offset:t,"stop-color":COL.red,"stop-opacity":1-t},flare);
+    });
+    R.halo = E("ellipse", { fill:"url(#irritation)" }, cam);
     R.haloDots = E("ellipse", { fill: "url(#pinched-dots-side)" }, cam);
     R.glow = E("path", { fill: "none", stroke: COL.red, "stroke-width": 9, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
-    R.litUnder = E("path", { fill: "none", stroke: COL.nerveLine, "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
-    R.litOver = E("path", { fill: "none", stroke: COL.nerveLit, "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
-    R.swollen = E("ellipse", { fill: COL.nerveLit, stroke: COL.red, "stroke-width": 1.1 }, cam);
+    R.relief = E("linearGradient",{id:"root-relief",gradientUnits:"userSpaceOnUse"},defs);
+    [[0,"#ffe97e",0],[0.19,"#ffdf56",0.7],[0.38,"#ffca23",1],
+     [0.83,"#ffcb2e",1],[1,"#e78e17",1]].forEach(function (stop) {
+      E("stop",{offset:stop[0],"stop-color":stop[1],"stop-opacity":stop[2]},R.relief);
+    });
+    R.litUnder = E("path", { fill: "none", stroke: "#b07620", opacity:0.49, "stroke-width": 5.4, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
+    R.litOver = E("path", { fill: "none", stroke: "url(#root-relief)", "stroke-width": 4.7, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam);
+    R.swollen = E("path", { fill: "none", stroke: "#fa592d", "stroke-linecap":"round" }, cam);
+    R.gloss = E("path", { fill:"none", stroke:"#fff5aa", "stroke-width":1.55,
+      transform:"translate(-0.72 -0.3)", "stroke-linecap":"round", opacity:0.78 },cam);
     R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.4 }, cam), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.4 }, cam)];
-    R.blobFill = [E("ellipse", { fill: COL.nuc }, cam), E("ellipse", { fill: COL.nuc }, cam)];
-    R.blobCore = [E("ellipse", { fill: COL.nuc }, cam), E("ellipse", { fill: COL.nuc }, cam)];
+    R.blobFill = [E("ellipse", { fill: paint.gel }, cam), E("ellipse", { fill: paint.gel }, cam)];
+    R.blobCore = [E("ellipse", { fill: paint.gel }, cam), E("ellipse", { fill: paint.gel }, cam)];
     R.cells = [];
     for (k = 0; k < 10; k++) {
-      R.cells.push(E("circle", { r: 2.1, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.1 }, cam));
+      R.cells.push(E("circle", { r: 2.1, fill: paint.cell, stroke: COL.teal, "stroke-width": 0.1 }, cam));
     }
     R.pulses = [];
     for (k = 0; k < 3; k++) {
-      R.pulses.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.red, "stroke-width": 1.8 }, cam));
+      R.pulses.push(E("circle", { r: 1.35, fill: "#fff7b7", stroke: COL.red, "stroke-width": 0.7 }, cam));
     }
     R.arrows = [E("path", { fill: "none", stroke: COL.teal, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam),
                 E("path", { fill: "none", stroke: COL.teal, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, cam)];
@@ -426,17 +548,19 @@
     R.needle = E("g", null, cam);
     R.medicine = E("circle", { fill: COL.med, stroke: COL.medLine, "stroke-width": 1.2, "stroke-dasharray": "0.1 3", "stroke-linecap": "round" }, R.needle);
     R.needleShaft = E("line", { stroke: COL.steel, "stroke-width": 1.5, "stroke-linecap": "round" }, R.needle);
+    R.barrel = E("line", { stroke:"#789eaa", "stroke-width":4.5, "stroke-linecap":"round" }, R.needle);
     R.needleHub = E("line", { stroke: COL.teal, "stroke-width": 5, "stroke-linecap": "round" }, R.needle);
     R.surg = E("g", null, cam);
     R.surgShaft = E("line", { stroke: COL.steel, "stroke-width": 2.6, "stroke-linecap": "round" }, R.surg);
+    R.glint = E("line", { stroke:"#c2d9de", "stroke-width":1, "stroke-linecap":"round" }, R.surg);
     R.surgJaw = [E("line", { stroke: COL.steel, "stroke-width": 2, "stroke-linecap": "round" }, R.surg), E("line", { stroke: COL.steel, "stroke-width": 2, "stroke-linecap": "round" }, R.surg)];
-    R.surgPiece = E("ellipse", { fill: COL.nuc, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
+    R.surgPiece = E("ellipse", { fill: paint.gel, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
 
     /* labels, in screen space so that the text keeps its size when the camera moves */
     var gL = R.labels = E("g", null, svg);
     R.names = [];
     for (i = 0; i < 7; i++) {
-      R.names.push(label(gL, VERT[i].n, { anchor: "middle", size: 13.5, weight: 700, fill: "#6a5731" }));
+      R.names.push(label(gL, VERT[i].n, { anchor: "middle", size: 15, weight: 700, fill: "#145C60" }));
     }
     R.front = label(gL, "Front of body", { size: 12.5, fill: COL.muted });
     A(R.front, "x", 8); A(R.front, "y", 17);
@@ -447,6 +571,20 @@
     R.right = [lab("Spinous process", "start"), lab("Facet joint", "start"), lab("Nerve sac", "start"), lab("Nerve root", "start")];
     R.left.concat(R.right).forEach(function (l) { l.el = label(gL, l.text, { anchor: l.anchor }); });
 
+    /* Cross-fade out before changing the words at a stage boundary.
+       Every text node and leader is mounted once. */
+    R.stage = ["Bulge","Protrusion","Extrusion","Fragment"].map(function (t) {
+      return label(gL,t,{size:16,weight:700,fill:COL.teal});
+    });
+    R.roots = ["L2","L3","L4","L5","S1"].map(function (root) {
+      return label(gL,root+" nerve root",{size:15,weight:700,fill:COL.teal});
+    });
+    R.pointers = [0,1].map(function () {
+      var group = E("g",null,gL);
+      return { group:group, rim:E("line",{stroke:"#fff","stroke-width":3.8},group),
+        line:E("line",{stroke:COL.teal,"stroke-width":1.7},group),
+        dot:E("circle",{r:3.6,fill:COL.teal,stroke:"#fff","stroke-width":1.4},group) };
+    });
     R.fig = buildFigure(svg);
     return R;
   }
@@ -472,6 +610,9 @@
     var ja = s.li + 1;                       /* index of the affected disc */
     var h = s.hern;
     var e = sstep(2, 3, h), q = sstep(3, 4, h);
+    /* Keep the lesion in local disc coordinates. Changing posture or
+       unloading during exercise must never retract the posterior edge. */
+    var fixed = sstep(0, 1, h);
     var soft = s.cells;
 
     for (i = 0; i < 7; i++) {
@@ -491,24 +632,29 @@
       var base = (1.2 + 2.0 * s.load) * U;
       var aA = base, aP = base;
       if (j === ja) {
-        aP = base + (2.6 * sstep(0, 1, h) + 4.2 * sstep(1, 2, h) * (1 - 0.45 * e)) * U;
+        aP = lerp(base, 1.8 * U, fixed) + (2.6 * sstep(0, 1, h) + 4.2 * sstep(1, 2, h) * (1 - 0.45 * e)) * U;
       }
       A(o.ann, "d", "M" + pt(UA) + "L" + pt(UP) + "Q" + pt(along(MP, nrm, 2 * aP)) + " " + pt(LP) +
         "L" + pt(LA) + "Q" + pt(along(MA, nrm, -2 * aA)) + " " + pt(UA) + "Z");
-      for (k = 0; k < 4; k++) {
-        var f = (k % 2 === 0) ? 0.13 : 0.26, front = k < 2;
-        var tp = front ? mix(UA, UP, f) : mix(UP, UA, f);
-        var bt = front ? mix(LA, LP, f) : mix(LP, LA, f);
-        var cm = front ? along(mix(MA, MP, f), nrm, -2 * aA * (1 - 2.2 * f))
-                       : along(mix(MP, MA, f), nrm, 2 * aP * (1 - 2.2 * f));
-        A(o.rings[k], "d", "M" + pt(tp) + "Q" + pt(cm) + " " + pt(bt));
+      for (k = 0; k < 10; k++) {
+        var f = (k+1)/11;
+        var rimA = along(MA,nrm,-aA + f*14), rimP = along(MP,nrm,aP - f*14);
+        var cap = mul(cau,dist(UP,LP)*(0.44-0.12*f));
+        var lip = mul(cau,dist(UA,LA)*(0.44-0.12*f));
+        var ta = mix(UA,LA,0.18*f), tp = mix(UP,LP,0.18*f);
+        var ba = mix(LA,UA,0.18*f), bp = mix(LP,UP,0.18*f);
+        /* Each quadrant meets its neighbour tangentially. */
+        var rail = 0.1 + 0.23*f;
+        A(o.rings[k],"d","M"+pt(rimA)+"C"+pt(sub(rimA,lip))+" "+pt(mix(ta,tp,rail))+" "+pt(mid(ta,tp))+
+          "S"+pt(sub(rimP,cap))+" "+pt(rimP)+"C"+pt(add(rimP,cap))+" "+pt(mix(bp,ba,rail))+" "+pt(mid(ba,bp))+
+          "S"+pt(add(rimA,lip))+" "+pt(rimA)+"Z");
       }
       /* The soft center shifts a few percent of the disc depth: backward in
          flexion, forward in extension. */
-      var shift = 0.05 * s.flex + (j === ja ? 0.045 * sstep(0, 2, h) : 0);
+      var shift = 0.04 * s.flex * (j === ja ? 1 - fixed : 1) + (j === ja ? 0.045 * sstep(0, 2, h) : 0);
       var nc = mix(MA, MP, 0.5 + shift);
       var depth = dist(MA, MP), hgt = (dist(UA, LA) + dist(UP, LP)) / 2;
-      var nrx = 0.2 * depth, nry = 0.33 * hgt * (j === ja ? 1 - 0.12 * e : 1);
+      var nrx = 0.298 * depth, nry = 0.29 * hgt * (j === ja ? 1 - 0.12 * e : 1);
       var rot = deg((up.r + lo.r) / 2);
       ell(o.nuc, nc, nrx, nry, rot);
       if (j === ja) {
@@ -516,27 +662,22 @@
       }
     }
 
-    /* ----- the affected disc: tongue, tears, wall ----- */
+    /* ----- the affected disc: nucleus, tears, wall ----- */
     var apex = along(G.MP, G.n, G.aP);                 /* outermost point of the wall */
-    var wallGap = 2.3 * U * (1 - e);
+    var wallGap = 3.7 * U * (1 - e);
     var tipFull = along(G.MP, G.n, G.aP - wallGap);
-    var grow = sstep(0.5, 2, h);
-    var tipNow = mix(along(G.nc, G.n, G.nrx * 0.6), tipFull, grow);
-    var tw = 5 * U * sstep(0.5, 1.3, h);
-    var td = "M" + pt(G.nc) + "L" + pt(tipNow);
-    A(R.tongueLine, "d", td); A(R.tongueLine, "stroke-width", n2(tw + 2));
-    A(R.tongueFill, "d", td); A(R.tongueFill, "stroke-width", n2(tw));
-    op(R.tongueLine, sstep(0.5, 0.8, h)); op(R.tongueFill, sstep(0.5, 0.8, h));
-    ell(R.nucFill, G.nc, G.nrx - 0.5, G.nry - 0.5, G.rot);
-    var tearStart = along(G.nc, G.n, G.nrx * 0.85);
+    var grow = 0.48 * sstep(0.5, 2, h) + 0.52 * e;
+    for (j = 0; j < R.discs.length; j++) { op(R.discs[j].nuc, j === ja ? 0 : 1); }
+    A(R.nucFill, "d", nucleusPath(G.nc, G.nrx, G.nry, rad(G.rot), tipFull, 2.8, grow));
+    var tearStart = along(G.nc, G.n, G.nrx * 0.86);
     var tearLen = Math.max(0, dot(sub(apex, tearStart), G.n) - 1.2) * s.tear;
     for (k = 0; k < 3; k++) {
-      var off = (k - 1) * 0.36 * G.hP, zig = (k === 1 ? 1 : -1) * 0.55, pts = [], m;
+      var off = (k - 1) * 0.19 * G.hP, zig = (k === 1 ? 1 : -1) * 0.55, pts = [], m;
       for (m = 0; m <= 6; m++) {
-        pts.push(add(along(tearStart, G.n, tearLen * m / 6), mul(G.c, off * (1 - 0.25 * m / 6) + ((m % 2) ? zig : -zig) * (m > 0 ? 1 : 0))));
+        pts.push(add(along(tearStart, G.n, tearLen * m / 6), mul(G.c, off * (1 - 0.82 * m / 6) + ((m % 2) ? zig : -zig) * (m > 0 ? 1 : 0))));
       }
       A(R.tears[k], "d", polyD(pts));
-      op(R.tears[k], sstep(0, 0.06, s.tear));
+      op(R.tears[k], sstep(0, 0.06, s.tear) * (1 - 0.68 * sstep(1,2,h)));
     }
     A(R.wallOver, "d", "M" + pt(G.UP) + "Q" + pt(along(G.MP, G.n, 2 * G.aP)) + " " + pt(G.LP));
 
@@ -564,12 +705,14 @@
     ];
     function pushed(p, margin) {
       var rel = sub(p, G.MP), u = dot(rel, G.c), v = dot(rel, G.n);
-      var want = profile(blobs, u) + margin;
-      return want > v ? along(p, G.n, want - v) : p;
+      var boundary = profile(blobs, u);
+      if (!boundary) { return p; }
+      var want = boundary + margin * sstep(0, 2, boundary);
+      return want > v ? along(p, G.n, (want - v) * sstep(0, 1, boundary)) : p;
     }
 
     /* ----- nerve sac ----- */
-    var ant = [], post = [], nrmS = [], ys, y, st;
+    var ant = [], post = [], ys, y, st;
     for (i = 0; i < 7; i++) {
       var vv = VERT[i], xa = vv.D / 2 + SAC_X;
       ys = i === 0 ? [-vv.H / 2 - 30, -vv.H / 2 - 15, -vv.H / 2, -vv.H / 4, 0, vv.H / 4, vv.H / 2]
@@ -578,13 +721,26 @@
         y = ys[k];
         ant.push(pushed(tf(V[i], xa, y), 0.9));
         post.push(tf(V[i], xa + SAC_W, y));
-        nrmS.push([Math.cos(V[i].r), Math.sin(V[i].r)]);
+      }
+      if (i === ja) {
+        ant.push(pushed(mid(ant[ant.length-1],tf(G.lo,G.b.D/2+SAC_X,-G.b.H/2)),0.8));
+        post.push(mid(post[post.length - 1],tf(G.lo, G.b.D/2 + SAC_X + SAC_W, -G.b.H/2)));
       }
       if (i === 6) {
         ant.push(tf(V[i], 33.5 * U, 28 * U)); post.push(tf(V[i], 47 * U, 28 * U));
         ant.push(tf(V[i], 40.5 * U, 43 * U)); post.push(tf(V[i], 42.5 * U, 43 * U));
       }
     }
+    for (k = 1; k < ant.length-1; k++) {
+      ant[k] = pushed(mix(ant[k],mid(ant[k-1],ant[k+1]),0.46),0.8);
+    }
+    var lining = V.map(function (bone, n) {
+      return tf(bone,VERT[n].D/2-5,0);
+    });
+    lining.unshift(tf(V[0],VERT[0].D/2-5,-VERT[0].H/2));
+    var dura = ant.slice(2,-2);
+    A(R.bed,"d",smoothClosed(lining.concat(dura.slice().reverse())));
+    A(R.dura,"d",smooth(dura));
     var revPost = post.slice().reverse();
     A(R.sac, "d", "M" + pt(ant[0]) + crSegs(ant) + "L" + pt(revPost[0]) + crSegs(revPost) + "Z");
 
@@ -599,53 +755,76 @@
     for (k = 0; k < 6; k++) {
       var ofs = (k - 2.5) / 2.5 * 0.36, sp = [mix(tip, mid(ant[11], post[11]), 0.3)];
       for (st = 12; st < ant.length; st++) {
-        sp.push(mix(ant[st], post[st], 0.5 + ofs * sstep(11, 14, st)));
+        sp.push(mix(ant[st], post[st], 0.5 + (ofs + 0.092 * Math.sin(st * 0.62 + k * 1.8)) * sstep(11, 14, st)));
       }
-      A(R.strands[k], "d", smooth(sp));
+      var strand = smooth(sp);
+      A(R.filaments[k],"d",strand);
+      A(R.strands[k], "d", strand);
     }
 
     /* ----- nerve roots: each leaves under the pedicle of its own vertebra ----- */
     var affRoot = null, affCum = null;
+    /* Round the transitions into and out of contact over a short length
+       of root. Keep the centreline outside the compressing material. */
+    function drape(points) {
+      var curve = points.slice();
+      for (var step = 0; step < 14; step++) {
+        var next = curve.slice();
+        for (var j = 1; j < curve.length-1; j++) {
+          next[j] = pushed(mix(curve[j],mid(curve[j-1],curve[j+1]),0.8),2.65);
+        }
+        curve = next;
+      }
+      return curve;
+    }
     for (i = 1; i <= 6; i++) {
       var ru = V[i - 1], rl = V[i], au = VERT[i - 1], al = VERT[i], hh = discH(i - 1, s.load);
       var p1 = mid(tf(ru, au.D / 2 + SAC_X + 0.5, au.H / 2 + hh / 2), tf(rl, al.D / 2 + SAC_X + 0.5, -al.H / 2 - hh / 2));
       var rp = [
-        tf(ru, au.D / 2 + SAC_X + 0.3 * SAC_W, au.H * 0.05),
-        tf(ru, au.D / 2 + SAC_X + 0.14 * SAC_W, au.H * 0.36),
+        tf(ru, au.D / 2 + SAC_X + 0.44 * SAC_W, -au.H * 0.42),
+        tf(ru, au.D / 2 + SAC_X + 0.23 * SAC_W, au.H * 0.16),
         p1,
         tf(rl, al.D / 2 + SAC_X, -al.H * 0.25),
         tf(rl, al.D / 2 + SAC_X + 0.8, al.H * 0.03),
         tf(rl, al.D / 2 - 1.5, al.H * 0.17),
         tf(rl, al.D / 2 - 8, al.H * 0.3)
       ];
+      if (i === 6) {
+        rp[4] = tf(rl,32,0); rp[5] = tf(rl,26,10); rp[6] = tf(rl,20,18);
+      }
       var poly = sampleCurve(rp, 6);
       if (i - 1 === ja) {
-        for (k = 0; k < poly.length; k++) { poly[k] = pushed(poly[k], 2.8); }
+        poly = drape(poly);
         affRoot = poly; affCum = cumLen(poly);
       }
-      var dRoot = polyD(poly);
+      var dRoot = smooth(poly);
       A(R.rootUnder[i - 1], "d", dRoot);
       A(R.rootOver[i - 1], "d", dRoot);
+      A(R.rootLight[i - 1],"d",dRoot);
+      var strength = i-1 === ja ? 0 : 1-0.97*fixed;
+      op(R.rootUnder[i-1],strength); op(R.rootOver[i-1],strength); op(R.rootLight[i-1],strength);
     }
 
     /* ----- the lit root, swelling, pain ----- */
     var contactIdx = 12;                               /* the root point at disc level */
     var Cn = affRoot[contactIdx], Cdir = unit(sub(affRoot[contactIdx + 2], affRoot[contactIdx - 2]));
     var rootRot = deg(Math.atan2(Cdir[1], Cdir[0]));
-    var dLit = polyD(affRoot);
-    A(R.litUnder, "d", dLit); A(R.litOver, "d", dLit);
+    var dLit = smooth(affRoot);
+    line(R.relief,affRoot[0],affRoot[affRoot.length-1]);
+    A(R.gloss,"d",smooth(affRoot.slice(3))); A(R.litUnder, "d", dLit); A(R.litOver, "d", dLit);
     var painOn = sstep(0, 0.06, s.pain);
     var beat = s.reduced ? 1 : 0.8 + 0.2 * Math.sin(s.t * 5.2);
     A(R.glow, "d", polyD(affRoot.slice(contactIdx - 3)));
-    op(R.glow, painOn * (0.18 + 0.4 * s.pain) * beat);
+    op(R.glow, painOn * (0.12 + 0.27 * s.pain) * beat);
     var sw = s.swell, swOn = sstep(0, 0.08, sw);
     ell(R.halo, Cn, (11 + 9 * sw) * U, (4 + 5.5 * sw) * U, rootRot);
-    A(R.halo, "fill-opacity", n2(0.1 + 0.22 * sw));
+    A(R.halo, "fill-opacity", n2(0.23 + 0.62 * sw));
     op(R.halo, swOn);
     ell(R.haloDots, Cn, (11 + 9 * sw) * U, (4 + 5.5 * sw) * U, rootRot);
-    op(R.haloDots, swOn * (0.25 + 0.45 * sw));
-    ell(R.swollen, Cn, (6 + 3 * sw) * U, (1.8 + 1.5 * sw) * U, rootRot);
-    op(R.swollen, swOn);
+    op(R.haloDots, swOn * 0.08);
+    A(R.swollen, "d", smooth(affRoot.slice(contactIdx-2, contactIdx+5)));
+    A(R.swollen, "stroke-width", 3 + sw * 2);
+    op(R.swollen, swOn * (0.48 + sw * 0.5));
     var total = affCum[affCum.length - 1], startD = affCum[contactIdx - 2];
     for (k = 0; k < 3; k++) {
       var ph = s.t * 0.55 + k / 3; ph -= Math.floor(ph);
@@ -671,7 +850,7 @@
       var ax = (k ? 1 : -1) * 0.29 * av.D, y1 = av.H / 2 - 6, y0 = y1 - (8 + 20 * s.load);
       A(R.arrows[k], "d", "M" + pt(tf(aV, ax, y0)) + "L" + pt(tf(aV, ax, y1)) +
         "M" + pt(tf(aV, ax - 4.5, y1 - 5.5)) + "L" + pt(tf(aV, ax, y1)) + "L" + pt(tf(aV, ax + 4.5, y1 - 5.5)));
-      op(R.arrows[k], 0.1 + 0.55 * s.load);
+      op(R.arrows[k], 0.58 * sstep(0.3, 1, s.load));
     }
 
     /* ----- tools ----- */
@@ -683,6 +862,7 @@
     var adv = sstep(0, 0.35, s.toolK) * (1 - sstep(0.82, 1, s.toolK));
     var nTip = mix(entry, epi, adv);
     line(R.needleShaft, nTip, along(nTip, outDir, 92));
+    line(R.barrel, along(nTip, outDir, 67), along(nTip, outDir, 92));
     line(R.needleHub, along(nTip, outDir, 92), along(nTip, outDir, 104));
     var med = sstep(0.35, 0.8, s.toolK), medOn = sstep(0.35, 0.5, s.toolK) * (1 - sstep(0.88, 1, s.toolK));
     var mc = mix(epi, Cn, 0.6);
@@ -697,6 +877,7 @@
     var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
     var sTip = mix(entry, target, goIn), sOut = unit(sub(entry, target)), sIn = mul(sOut, -1);
     var jaw = rad(4 + 24 * (1 - sstep(0.36, 0.5, s.toolK)));
+    line(R.glint, along(sTip, sOut, 7), along(sTip, sOut, 131));
     line(R.surgShaft, along(sTip, sOut, 3), along(sTip, sOut, 135));
     for (k = 0; k < 2; k++) {
       var ja2 = (k ? 1 : -1) * jaw, cj = Math.cos(ja2), sj = Math.sin(ja2);
@@ -708,10 +889,15 @@
     op(R.surg, surgOn);
 
     /* ----- camera: ease toward the chosen level as the herniation appears ----- */
-    var zk = sstep(0, 1, h), Z = 1 + 0.5 * zk;
-    var F = G.MP, T = [zk * (208 - Z * F[0]), zk * (262 - Z * F[1])];
-    A(R.cam, "transform", "translate(" + n2(T[0]) + " " + n2(T[1]) + ") scale(" + n2(Z * 1000) / 1000 + ")");
-    function scr(p) { return [T[0] + Z * p[0], T[1] + Z * p[1]]; }
+    var zk = sstep(0, 1, h), Z = 1 + 1.76 * zk;
+    /* Level the resting endplate for the close-up. Use a fixed angle
+       per level so the full range of motion remains visible. */
+    var angle = rad([-10,-6,1,7,17][s.li]) * zk;
+    var ca = Z*Math.cos(angle), sa = Z*Math.sin(angle);
+    var F = G.MP, center = mix(F,[209,311],zk);
+    var tx = center[0] - ca*F[0] + sa*F[1], ty = center[1] - sa*F[0] - ca*F[1];
+    A(R.cam,"transform","matrix("+[ca,sa,-sa,ca,tx,ty]+")");
+    function scr(p) { return [tx+ca*p[0]-sa*p[1], ty+sa*p[0]+ca*p[1]]; }
 
     /* ----- labels ----- */
     var full = s.labels === "full" ? 1 : 0, few = s.labels === "few" ? 1 : 0, any = full || few;
@@ -725,8 +911,8 @@
     var Rset = [
       { l: R.right[0], a: scr(tf(upV, upD.xl + upD.sp * 0.55, upD.H * 0.18)), on: full },
       { l: R.right[1], a: scr(tf(lowV, lowD.xl + 3, -lowD.H / 2 - 5)), on: full },
-      { l: R.right[2], a: scr(mix(ant[7 + 5 * (ja + 1) - 5 + 2], post[7 + 5 * (ja + 1) - 5 + 2], 0.72)), on: full },
-      { l: R.right[3], a: scr(affRoot[affRoot.length - 9]), on: any }
+      { l: R.right[2], a: scr(mix(ant[10 + 5 * ja], post[10 + 5 * ja], 0.72)), on: full },
+      { l: R.right[3], a: scr(affRoot[affRoot.length - 11]), on: any }
     ];
     var boxes = layoutColumn(Lset, -1).concat(layoutColumn(Rset, 1));
 
@@ -747,24 +933,50 @@
         }
         keep = Math.min(keep, 1 - tools[j][2] * (1 - sstep(3, 14, dist)));
       }
+      keep *= 1 - sstep(0,0.5,h);
       op(it.l.el, keep); op(it.l.line, 0.85 * keep);
+    });
+
+    var focus = any * sstep(0.5,1,h) * (1 - Math.max(surgOn,needleOn));
+    var lesion = scr(mix(along(apex,G.n,-2),headC,e));
+    var nerve = scr(affRoot[19]);
+    var yStage = clamp(lesion[1]-43,170,290), yRoot = clamp(nerve[1]+14,yStage+45,414);
+    function pointer(index, end, x, y, visibility) {
+      var mark = R.pointers[index], start = [x-5,y-5];
+      line(mark.rim,start,end); line(mark.line,start,end);
+      A(mark.dot,"cx",n2(end[0])); A(mark.dot,"cy",n2(end[1]));
+      op(mark.group,visibility);
+      boxes.push([x-3,y-15,398,y+6]);
+    }
+    var phase = Math.abs(h-Math.round(h));
+    pointer(0,lesion,297,yStage,focus*(1-sstep(0.34,0.5,phase)));
+    pointer(1,nerve,284,yRoot,focus);
+    R.stage.forEach(function (el,i) {
+      A(el,"x",297); A(el,"y",n2(yStage));
+      var distance = Math.abs(h-i-1);
+      op(el,focus*(1-sstep(0.34,0.5,distance)));
+    });
+    R.roots.forEach(function (el,i) {
+      A(el,"x",284); A(el,"y",n2(yRoot));
+      op(el,i===s.li ? focus : 0);
     });
 
     /* vertebra names fade out where a label comes close, so text never overlaps */
     for (i = 0; i < 7; i++) {
-      var np = scr(i === 6 ? tf(V[6], 0, 4) : [V[i].x, V[i].y]);
+      var np = scr(i === 6 ? tf(V[6], 1, 3) : [V[i].x, V[i].y]);
+      A(R.names[i],"font-size",15+7*zk);
       A(R.names[i], "x", n2(np[0])); A(R.names[i], "y", n2(np[1] + 4.5));
       var inPanel = (1 - sstep(120, 136, np[0])) * sstep(382, 396, np[1]);
-      var nw = textW(VERT[i].n, 13.5) / 2 + 2, clear = 1;
+      var nw = textW(VERT[i].n, 15+7*zk) / 2 + 2, clear = 1;
       for (k = 0; k < boxes.length; k++) {
         var gapX = Math.max(boxes[k][0] - (np[0] + nw), (np[0] - nw) - boxes[k][2]);
-        var gapY = Math.max(boxes[k][1] - (np[1] + 8), (np[1] - 8) - boxes[k][3]);
-        clear *= sstep(1, 9, Math.max(gapX, gapY));
+        var gapY = Math.max(boxes[k][1] - (np[1] + 12), (np[1] - 12) - boxes[k][3]);
+        clear *= lerp(1,sstep(1,9,Math.max(gapX,gapY)),k < boxes.length-2 ? 1-sstep(0.5,0.6,h) : sstep(0.4,0.5,h));
       }
-      op(R.names[i], any * clear * sstep(0, 12, np[0] - 12) * sstep(0, 12, 388 - np[0]) *
-        sstep(0, 10, np[1] - 34) * sstep(0, 10, 512 - np[1]) * (1 - inPanel));
+      op(R.names[i], (full + few*(1-zk)) * clear * sstep(0, 12, np[0] - 12) * sstep(0, 12, 388 - np[0]) *
+        sstep(0, 10, np[1] - 32 + 15*zk) * sstep(0, 10, 512 - np[1]) * (1 - inPanel));
     }
-    op(R.front, any ? 1 : 0); op(R.back, any ? 1 : 0);
+    op(R.front, any * (1-zk)); op(R.back, any * (1-zk));
 
     drawFigure(R.fig, s);
   }
@@ -845,7 +1057,7 @@
       case "bend": q.hx = 74; q.P = 38; q.th = 6; q.h1 = q.h2 = 38; q.k1 = q.k2 = 4; q.nk = -12; ua1 = ua2 = 180; el = 6; break;
       case "lift": q.hx = 80; q.P = 34; q.th = 10; q.h1 = q.h2 = 86; q.k1 = q.k2 = 84; q.nk = -22; ua1 = ua2 = 180; el = 4; break;
       case "hinge": q.hx = 84; q.P = 58; q.h1 = q.h2 = 82; q.k1 = q.k2 = 38; q.nk = -28; ua1 = ua2 = 180; el = 4; break;
-      case "sit": q.hx = 72; q.hy = G - 27; q.P = -2; q.th = 4; q.h1 = q.h2 = 88; q.k1 = q.k2 = 90; plant = false; arm = "abs"; ua1 = ua2 = 158; el = 50; break;
+      case "sit": q.hx = 72; q.hy = G - 26.4; q.P = -2; q.th = 4; q.h1 = q.h2 = 88; q.k1 = q.k2 = 90; plant = false; arm = "abs"; ua1 = ua2 = 158; el = 50; break;
       case "walk":
         ph = reduced ? 0.19 : t * 0.85;
         sw = Math.sin(2 * Math.PI * ph); cw = Math.cos(2 * Math.PI * ph);
@@ -853,16 +1065,17 @@
         q.k1 = 6 + 30 * Math.pow(0.5 + 0.5 * cw, 2); q.k2 = 6 + 30 * Math.pow(0.5 - 0.5 * cw, 2);
         arm = "abs"; ua1 = 180 + 18 * sw; ua2 = 180 - 18 * sw; el = 18;
         break;
-      case "supine": q.hx = 56; q.hy = G - 5; q.P = -90; q.ft = -90; plant = false; arm = "side"; break;
-      case "prone": q.hx = 60; q.hy = G - 5; q.P = 90; q.ft = 0; q.nk = -4; plant = false; arm = "side"; break;
-      case "elbows": q.hx = 60; q.hy = G - 5; q.P = 88; q.h1 = q.h2 = -2; q.th = -20; q.ft = 0; q.nk = -18; plant = false; arm = "elbows"; break;
-      case "pressup": q.hx = 60; q.hy = G - 5; q.P = 78; q.h1 = q.h2 = -12; q.th = -54; q.ft = 0; q.nk = -14; plant = false; arm = "hands"; break;
+      case "supine": q.hx = 56; q.hy = G - 7; q.P = -90; q.ft = -90; plant = false; arm = "side"; break;
+      case "prone": q.hx = 60; q.hy = G - 7; q.P = 90; q.ft = 0; q.nk = -4; plant = false; arm = "side"; break;
+      case "elbows": q.hx = 60; q.hy = G - 7; q.P = 88; q.h1 = q.h2 = -2; q.th = -20; q.ft = 0; q.nk = -18; plant = false; arm = "elbows"; break;
+      case "pressup": q.hx = 60; q.hy = G - 7; q.P = 68; q.h1 = q.h2 = -22; q.th = -42; q.ft = 0; q.nk = -14; plant = false; arm = "hands"; break;
       default: break;
     }
     if (plant) {
       var d1 = -F.TH * Math.cos(rad(q.P + 180 - q.h1)) - F.SH * Math.cos(rad(q.P + 180 - q.h1 + q.k1));
       var d2 = -F.TH * Math.cos(rad(q.P + 180 - q.h2)) - F.SH * Math.cos(rad(q.P + 180 - q.h2 + q.k2));
-      q.hy = G - 1.5 - Math.max(d1, d2);
+      q.hy = G - 2.4 - Math.max(d1, d2);
+      if (name !== "walk") { q.ft = -90 - (q.P - q.h1 + q.k1); }
     }
     var T = trunkPts(q.hx, q.hy, q.P, q.th, Lf), Td = T.dir, hgt, al, v, dd, beta, gam, base;
     if (arm === "hang" || arm === "abs") {
@@ -874,7 +1087,7 @@
       al = deg(Math.acos(clamp(hgt / F.UA, 0, 1)));
       q.s1 = q.s2 = Td + al; q.e1 = q.e2 = 90 - al;
     } else {
-      v = sub([T.S[0] - 13, G - 2.5], T.S); dd = len(v); base = fang(v);
+      v = sub([T.S[0] - 6, G - 2.5], T.S); dd = len(v); base = fang(v);
       if (dd >= F.UA + F.FA - 0.01) { beta = 0; gam = 0; }
       else {
         beta = deg(Math.acos(clamp((F.UA * F.UA + dd * dd - F.FA * F.FA) / (2 * F.UA * dd), -1, 1)));
@@ -891,17 +1104,17 @@
     R.mat = E("line", { x1: 6, y1: F.G + 2.6, x2: F.w - 6, y2: F.G + 2.6, stroke: COL.sea, "stroke-width": 3.2, "stroke-linecap": "round" }, g);
     E("line", { x1: 5, y1: F.G, x2: F.w - 5, y2: F.G, stroke: "#9aa8a5", "stroke-width": 1.2, "stroke-linecap": "round" }, g);
     R.stool = E("path", { fill: "#e9eeec", stroke: "#9aa8a5", "stroke-width": 1.1, "stroke-linejoin": "round" }, g);
+    g = R.body = E("g", null, g);
     var far = { fill: "none", stroke: COL.sea, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" };
     R.leg2 = E("path", far, g); R.arm2 = E("path", far, g);
-    R.trunk = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 7.4, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
-    R.neck = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 4.4, "stroke-linecap": "round" }, g);
-    R.low = E("path", { fill: "none", stroke: "#d7e9e5", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
-    R.head = E("circle", { r: F.HD, fill: COL.teal }, g);
-    R.nose = E("circle", { r: 1.6, fill: COL.teal }, g);
-    R.leg1 = E("path", { fill: "none", stroke: COL.teal, "stroke-width": 5.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.trunk = E("path", { fill: "#549b99" }, g);
+    R.neck = E("path", { fill: "none", stroke: "#549b99", "stroke-width": 5, "stroke-linecap": "round" }, g);
+    R.low = E("path", { fill: "none", stroke: "#e6f6f0", "stroke-dasharray":"2 1", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.head = E("path", { fill:"#549b99", d:"M-5 -1 C-6 -10 7 -9 6 -1 Q6 2 3 4 L2 7 L-2 6 L-5 6 L-5 3 L-7 2 Z" }, g);
+    R.leg1 = E("path", { fill: "#549b99" }, g);
     R.box = E("rect", { width: 15, height: 12, rx: 2, fill: "#e9eeec", stroke: "#7c8a87", "stroke-width": 1.2 }, g);
-    R.arm1u = E("path", { fill: "none", stroke: "#ffffff", "stroke-width": 6.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
-    R.arm1 = E("path", { fill: "none", stroke: COL.tealDark, "stroke-width": 4.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.arm1u = E("path", { fill: "none", stroke: "#ffffff", "stroke-opacity":0.42, "stroke-width": 6.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    R.arm1 = E("path", { fill: "none", stroke: "#277476", "stroke-width": 4.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
     return R;
   }
 
@@ -917,23 +1130,42 @@
     }
     var T = trunkPts(q.hx, q.hy, q.P, q.th, Lf), H = T.pts[0], S = T.S, Td = T.dir;
     var neck = fstep(S, Td + q.nk, F.NK), head = fstep(neck, Td + q.nk, F.HD - 1.5);
-    A(R.trunk, "d", smooth(T.pts));
+    function contour(points, widths) {
+      var left = [], right = [];
+      points.forEach(function (p, i) {
+        var dir = unit(sub(points[Math.min(i+1,points.length-1)], points[Math.max(0,i-1)]));
+        var normal = [-dir[1],dir[0]];
+        left.push(along(p,normal,widths[i]));
+        right.push(along(p,normal,-widths[i]));
+      });
+      return smoothClosed(left.concat(right.reverse()));
+    }
+    A(R.trunk, "d", contour(T.pts,[6,5.7,5.3,5.8,6.3,7.3,5.8]));
     A(R.neck, "d", polyD([S, neck]));
-    A(R.low, "d", smooth(T.pts.slice(1, 5)));
-    A(R.head, "cx", n2(head[0])); A(R.head, "cy", n2(head[1]));
-    var nose = fstep(head, Td + q.nk + 82, F.HD + 0.6);
-    A(R.nose, "cx", n2(nose[0])); A(R.nose, "cy", n2(nose[1]));
+    A(R.low, "d", smooth(T.pts.slice(1, 5).map(function (p, i) {
+      return fstep(p, q.P + Lf * i/3 - 90, 3.5);
+    })));
+    xf(R.head, head[0], head[1], -Td - q.nk);
+    /* During a transition to the mat, the bent chain can be longer
+       vertically than either endpoint. Keep the lowest point grounded. */
+    var bottom = Math.max(H[1]+6, S[1]+6, head[1]+6);
     function leg(hip, kn, dx) {
       var td = q.P + 180 - hip, sd = td + kn, K = fstep([H[0] + dx, H[1]], td, F.TH), An = fstep(K, sd, F.SH);
-      return polyD([[H[0] + dx, H[1]], K, An, fstep(An, sd + q.ft, F.FT)]);
+      var toe = fstep(An, sd + q.ft, F.FT);
+      bottom = Math.max(bottom, K[1]+3, An[1]+2.4, toe[1]+1.6);
+      if (dx) { return polyD([[H[0]+dx,H[1]],K,An,toe]); }
+      return contour([H,mix(H,K,0.33),K,mix(K,An,0.35),mix(K,An,0.83),An,toe],
+        [6.3,5.1,3.3,3.9,2.1,2.3,1.4]);
     }
     function arm(sh, el, dx) {
       var ua = Td + 180 - sh, El = fstep([S[0] + dx, S[1]], ua, F.UA), Ha = fstep(El, ua - el, F.FA);
+      bottom = Math.max(bottom, El[1]+2.3, Ha[1]+2.3);
       return { d: polyD([[S[0] + dx, S[1]], El, Ha]), hand: Ha };
     }
     A(R.leg2, "d", leg(q.h2, q.k2, 1.6));
     A(R.leg1, "d", leg(q.h1, q.k1, 0));
     var a1 = arm(q.s1, q.e1, 0), a2 = arm(q.s2, q.e2, 1.6);
+    xf(R.body, 0, Math.min(0, F.G - bottom), 0);
     A(R.arm2, "d", a2.d); A(R.arm1, "d", a1.d); A(R.arm1u, "d", a1.d);
     A(R.box, "x", n2(a1.hand[0] - 7.5)); A(R.box, "y", n2(a1.hand[1] - 1));
     op(R.box, wgt(["lift", "hinge"]));
@@ -980,31 +1212,32 @@
   function buildAxial(svg) {
     reset(svg, "0 0 400 400");
     var R = { svg: svg }, defs = E("defs", null, svg), k, g;
-    gradient(defs, "pinched-bone-a", 0, 0, 1, 1, [[0, "#fcf6e6"], [1, "#e8d8b2"]]);
+    var paint = R.paint = materials(defs, "Axial");
     dotPattern(defs, "pinched-dots-axial");
-    var bone = { fill: "url(#pinched-bone-a)", stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round" };
+
     /* The artwork is drawn at its own scale and enlarged as one group, so that
        the disc fills the frame. Labels stay outside the group at full size. */
     var art = R.art = E("g", { transform: "matrix(" + [AX_S, 0, 0, AX_S, AX_DX, AX_DY] + ")" }, svg);
     R.canal = E("path", { fill: "#fbf7ea" }, art);
-    R.arch = E("path", bone, art);
-    R.sap = [E("path", bone, art), E("path", bone, art)];
+    R.arch = cortex(art, "", paint);
+    R.sap = [cortex(art, "", paint), cortex(art, "", paint)];
     R.window = E("rect", { width: 22, height: 26, rx: 6, fill: "#fbf7ea", stroke: COL.boneLine, "stroke-width": 1, "stroke-dasharray": "2.5 2" }, art);
-    R.disc = E("path", { fill: COL.ann, stroke: COL.annLine, "stroke-width": 1.4, "stroke-linejoin": "round" }, art);
+    R.disc = E("path", { fill: paint.wall, stroke: COL.annLine, "stroke-width": 1.4, "stroke-linejoin": "round" }, art);
     R.rings = [];
     for (k = 0; k < 5; k++) {
-      R.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.9, opacity: 0.8 }, art));
+      R.rings.push(E("path", { fill: paint.wall, stroke: "#d5e6f5", "stroke-width": 0.85, opacity: 0.61 }, art));
+    }
+    R.fibers = [];
+    for (k=0;k<5;k++) {
+      R.fibers.push(E("path",{fill:"none",stroke:"#f1faff","stroke-width":1.1,opacity:0.32},art));
     }
     R.tears = [];
     for (k = 0; k < 3; k++) {
       R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, art));
     }
-    R.nucLine = E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.2 }, art);
-    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, art);
-    R.nuc = E("ellipse", { fill: COL.nuc }, art);
-    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, art);
+    R.nuc = E("path", { fill: paint.gel, stroke: COL.nucLine, "stroke-width":1.3 }, art);
     R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.8, "stroke-linejoin": "round" }, art);
-    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.3, "stroke-linejoin": "round" }, art);
+    R.sac = E("path", { fill: paint.fluid, stroke: COL.sacLine, "stroke-width": 1.3, "stroke-linejoin": "round" }, art);
     R.conus = E("ellipse", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1 }, art);
     R.dots = [];
     for (k = 0; k < 14; k++) {
@@ -1017,19 +1250,21 @@
     R.root = [E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, art),
               E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, art)];
     R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, art), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, art)];
-    R.blobFill = [E("ellipse", { fill: COL.nuc }, art), E("ellipse", { fill: COL.nuc }, art)];
-    R.blobCore = [E("ellipse", { fill: COL.nuc }, art), E("ellipse", { fill: COL.nuc }, art)];
+    R.blobFill = [E("ellipse", { fill: paint.gel }, art), E("ellipse", { fill: paint.gel }, art)];
+    R.blobCore = [E("ellipse", { fill: paint.gel }, art), E("ellipse", { fill: paint.gel }, art)];
     R.cells = [];
     for (k = 0; k < 10; k++) {
-      R.cells.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.2 }, art));
+      R.cells.push(E("circle", { r: 2.6, fill: paint.cell, stroke: COL.teal, "stroke-width": 0.2 }, art));
     }
     R.needle = E("g", null, art);
     R.needleShaft = E("line", { stroke: COL.steel, "stroke-width": 1.7, "stroke-linecap": "round" }, R.needle);
+    R.barrel = E("line", { stroke:"#789eaa", "stroke-width":4.5, "stroke-linecap":"round" }, R.needle);
     R.needleHub = E("line", { stroke: COL.teal, "stroke-width": 6, "stroke-linecap": "round" }, R.needle);
     R.surg = E("g", null, art);
     R.surgShaft = E("line", { stroke: COL.steel, "stroke-width": 3, "stroke-linecap": "round" }, R.surg);
+    R.glint = E("line", { stroke:"#c2d9de", "stroke-width":1, "stroke-linecap":"round" }, R.surg);
     R.surgJaw = [E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg), E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg)];
-    R.surgPiece = E("ellipse", { fill: COL.nuc, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
+    R.surgPiece = E("ellipse", { fill: paint.gel, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
 
     g = R.labels = E("g", null, svg);
     R.oFront = label(g, "Front", { anchor: "middle", size: 13, fill: COL.muted }); A(R.oFront, "x", 200); A(R.oFront, "y", 15);
@@ -1049,7 +1284,7 @@
     var C = [AX.cx, AX.cy], geo = axGeom(li);
     var phiH = Math.PI / 2 - sg * rad(19), uh = [Math.cos(phiH), Math.sin(phiH)];
     var phiD = Math.PI / 2 - sg * rad(30), d = [Math.cos(phiD), Math.sin(phiD)], pp = [-d[1], d[0]];
-    var grow = 1 + 0.025 * (s.load - 0.3);
+    var grow = 1 + 0.025 * (s.load - 0.3) * (1 - sstep(0, 1, h));
     var bb = 3.5 * sstep(0, 1, h), pf = 9.5 * sstep(1, 2, h) * (1 - 0.4 * e);
     function rOut(ph) { return axBase(ph, li) * grow + bb * axBroad(ph) + pf * axFocal(ph, phiH); }
 
@@ -1057,11 +1292,11 @@
     var sy = geo.sacCy, my = geo.my;
     A(R.canal, "d", "M" + [118, my - 26] + "Q" + [104, sy + 8] + " " + [150, sy + 22] + "Q" + [200, sy + 48] + " " + [250, sy + 22] + "Q" + [296, sy + 8] + " " + [282, my - 26] + "Z");
     /* lamina and spinous process, with the two inferior articular processes */
-    A(R.arch, "d", "M" + [248, sy - 10] + "Q" + [258, sy - 14] + " " + [262, sy - 2] + "Q" + [268, sy + 16] + " " + [258, sy + 30] + "L" + [232, sy + 52] + "L" + [212, sy + 64] + "L" + [207, sy + 112] + "Q" + [200, sy + 122] + " " + [193, sy + 112] + "L" + [188, sy + 64] + "L" + [168, sy + 52] + "L" + [142, sy + 30] + "Q" + [132, sy + 16] + " " + [138, sy - 2] + "Q" + [142, sy - 14] + " " + [152, sy - 10] + "Q" + [158, sy + 14] + " " + [172, sy + 24] + "Q" + [200, sy + 42] + " " + [228, sy + 24] + "Q" + [242, sy + 14] + " " + [248, sy - 10] + "Z");
+    R.arch("M" + [248, sy - 10] + "Q" + [258, sy - 14] + " " + [262, sy - 2] + "Q" + [268, sy + 16] + " " + [258, sy + 30] + "L" + [232, sy + 52] + "L" + [212, sy + 64] + "L" + [207, sy + 112] + "Q" + [200, sy + 122] + " " + [193, sy + 112] + "L" + [188, sy + 64] + "L" + [168, sy + 52] + "L" + [142, sy + 30] + "Q" + [132, sy + 16] + " " + [138, sy - 2] + "Q" + [142, sy - 14] + " " + [152, sy - 10] + "Q" + [158, sy + 14] + " " + [172, sy + 24] + "Q" + [200, sy + 42] + " " + [228, sy + 24] + "Q" + [242, sy + 14] + " " + [248, sy - 10] + "Z");
     /* superior articular processes, which cup the joint from the outer side */
     for (k = 0; k < 2; k++) {
       var sx = k ? 1 : -1;
-      A(R.sap[k], "d", "M" + [200 + sx * 62, sy - 8] + "Q" + [200 + sx * 78, sy - 12] + " " + [200 + sx * 87, sy + 2] + "Q" + [200 + sx * 92, sy + 22] + " " + [200 + sx * 76, sy + 32] + "Q" + [200 + sx * 66, sy + 34] + " " + [200 + sx * 67, sy + 24] + "Q" + [200 + sx * 72, sy + 6] + " " + [200 + sx * 62, sy - 8] + "Z");
+      R.sap[k]("M" + [200 + sx * 62, sy - 8] + "Q" + [200 + sx * 78, sy - 12] + " " + [200 + sx * 87, sy + 2] + "Q" + [200 + sx * 92, sy + 22] + " " + [200 + sx * 76, sy + 32] + "Q" + [200 + sx * 66, sy + 34] + " " + [200 + sx * 67, sy + 24] + "Q" + [200 + sx * 72, sy + 6] + " " + [200 + sx * 62, sy - 8] + "Z");
     }
 
     /* ----- disc wall and rings ----- */
@@ -1077,20 +1312,19 @@
     }
     var dOut = smoothClosed(out);
     A(R.disc, "d", dOut); A(R.wallOver, "d", dOut);
-    for (k = 0; k < 5; k++) { A(R.rings[k], "d", smoothClosed(rk[k])); }
+    for (k = 0; k < 5; k++) {
+      A(R.rings[k], "d", smoothClosed(rk[k]));
+      var outer = k ? rk[k-1] : out;
+      A(R.fibers[k],"d",smoothClosed(rk[k].map(function (p,n) { return mix(p,outer[n],0.43); })));
+    }
 
-    /* ----- soft center, tongue, tears ----- */
-    var nc = add([C[0], C[1] + 5 + 2.5 * s.flex], mul(uh, 5 * sstep(0, 2, h)));
-    var nrx = 36 * (1 - 0.08 * e), nry = 25 * (1 - 0.08 * e);
-    ell(R.nucLine, nc, nrx, nry, 0); ell(R.nuc, nc, nrx, nry, 0);
+    /* ----- soft center and fissures ----- */
+    var nc = add([C[0], C[1] + 5 + 2.5 * s.flex * (1 - sstep(0, 1, h))], mul(uh, 5 * sstep(0, 2, h)));
+    var nrx = 44 * (1 - 0.08 * e), nry = 25 * (1 - 0.08 * e);
+
     var rApex = rOut(phiH), Xa = along(C, uh, rApex), X0 = along(C, uh, axBase(phiH, li) * grow);
-    var tipFull = along(C, uh, rApex - 3.8 * (1 - e));
-    var toNuc = unit(sub(tipFull, nc));
-    var tipNow = mix(along(nc, toNuc, 20), tipFull, sstep(0.5, 2, h));
-    var tw = 14 * sstep(0.5, 1.3, h), td = "M" + pt(nc) + "L" + pt(tipNow);
-    A(R.tongueLine, "d", td); A(R.tongueLine, "stroke-width", n2(tw + 2.6));
-    A(R.tongueFill, "d", td); A(R.tongueFill, "stroke-width", n2(tw));
-    op(R.tongueLine, sstep(0.5, 0.8, h)); op(R.tongueFill, sstep(0.5, 0.8, h));
+    var tipFull = along(C, uh, rApex - 9 * (1 - e));
+    A(R.nuc, "d", nucleusPath(nc, nrx, nry, 0, tipFull, 9, sstep(0.5, 2, h)));
     for (k = 0; k < 3; k++) {
       var tphi = phiH + (k - 1) * rad(12), tu = [Math.cos(tphi), Math.sin(tphi)], tn = [-tu[1], tu[0]];
       var t0 = along(nc, unit(sub(along(C, tu, rOut(tphi)), nc)), 21);
@@ -1099,7 +1333,7 @@
         pts.push(add(along(t0, tdir, tl * m / 8), mul(tn, (m % 2 ? 1.1 : -1.1) * (m > 0 && m < 8 ? 1 : 0) * (k === 1 ? 1 : -1))));
       }
       A(R.tears[k], "d", polyD(pts));
-      op(R.tears[k], sstep(0, 0.06, s.tear));
+      op(R.tears[k], sstep(0, 0.06, s.tear) * (1 - 0.68 * sstep(1,2,h)));
     }
 
     /* ----- the herniated piece ----- */
@@ -1152,7 +1386,10 @@
     op(R.conus, li === 0 ? 1 : 0);
 
     /* ----- the two nerve roots that pass down to the next opening ----- */
-    var rootR = 6.2, restAff = null, nowAff = null;
+    /* Gently mobilize the traversing root away from the working
+       channel before the forceps arrive. The disc stage is app-owned. */
+    var retract = s.tool === "surgery" ? sstep(0,0.26,s.toolK) * (1-sstep(0.77,1,s.toolK)) : 0;
+    var rootR = 6.2, nowAff = null;
     for (k = 0; k < 2; k++) {
       var sk = k ? 1 : -1, ph2 = Math.PI / 2 - sk * rad(19), u2 = [Math.cos(ph2), Math.sin(ph2)];
       var rest = along(C, u2, axBase(ph2, li) + 13.2), now = rest, squash = 0, rr = rootR;
@@ -1160,10 +1397,11 @@
         now = pushed(rest, rootR + 0.6);
         squash = clamp(dist(now, rest) / 9, 0, 1);
         rr = rootR * (1 + 0.28 * s.swell);
-        restAff = rest; nowAff = now;
+        now = along(now, [sg,0], 12 * retract);
+        nowAff = now;
       }
       ell(R.root[k], now, rr * (1 - 0.28 * squash), rr * (1 + 0.12 * squash), rotD);
-      A(R.root[k], "fill", sk === sg ? COL.nerveLit : COL.nerve);
+      A(R.root[k], "fill", sk === sg ? R.paint.nerve : COL.nerve);
     }
     var swOn = sstep(0, 0.08, s.swell), painOn = sstep(0, 0.06, s.pain);
     A(R.halo, "cx", n2(nowAff[0])); A(R.halo, "cy", n2(nowAff[1])); A(R.halo, "r", n2(rootR + 3 + 9 * s.swell));
@@ -1187,9 +1425,10 @@
 
     /* ----- tools ----- */
     var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
-    var nTarget = [restAff[0] + sg * 16, restAff[1] + 1], nOut = [sg * 0.985, 0.17];
+    var nTarget = [nowAff[0] + sg * 13, nowAff[1] - 1], nOut = [sg * 0.985, 0.17];
     var nStart = along(nTarget, nOut, 150), nTip = mix(nStart, nTarget, sstep(0, 0.35, s.toolK) * (1 - sstep(0.82, 1, s.toolK)));
     line(R.needleShaft, nTip, along(nTip, nOut, 88));
+    line(R.barrel, along(nTip, nOut, 67), along(nTip, nOut, 92));
     line(R.needleHub, along(nTip, nOut, 88), along(nTip, nOut, 101));
     op(R.needle, inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK)));
     var med = sstep(0.35, 0.8, s.toolK), medOn = sstep(0.35, 0.5, s.toolK) * (1 - sstep(0.88, 1, s.toolK));
@@ -1198,10 +1437,11 @@
     A(R.medicine, "fill-opacity", 0.5);
     op(R.medicine, inj * medOn);
 
-    var target = mix(Xa, headC, e), sEntry = [target[0] + sg * 6, 408];
+    var target = mix(Xa, headC, e), sEntry = [target[0] + sg * 4, 408];
     var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
     var sTip = mix(sEntry, target, goIn), sOut = unit(sub(sEntry, target)), sIn = mul(sOut, -1);
     var jaw = rad(4 + 24 * (1 - sstep(0.36, 0.5, s.toolK)));
+    line(R.glint, along(sTip, sOut, 7), along(sTip, sOut, 131));
     line(R.surgShaft, along(sTip, sOut, 4), along(sTip, sOut, 200));
     for (k = 0; k < 2; k++) {
       var j2 = (k ? 1 : -1) * jaw, cj = Math.cos(j2), sj = Math.sin(j2);
@@ -1233,7 +1473,7 @@
     v = axView(200 + away * 4, AX.cy);
     put("Soft center", v[0], v[1] - 3, "middle", null, null, full);
     v = axView(nowAff[0] + sg * 7, nowAff[1] - 3);
-    put("Nerve root", vRoot[0] + sg * 42, vRoot[1] - 15, aNear, v[0], v[1], full || few);
+    put("Nerve root", vRoot[0] + sg * 42, vRoot[1] - 24, aNear, v[0], v[1], full || few);
     v = axView(200 + away * 24, sy - 2);
     put("Nerve sac", 200 + away * 124, axView(0, sy - 22)[1], aAway, v[0], v[1], full);
     v = axView(200 + away * 70, sy + 20);
@@ -1248,9 +1488,11 @@
    * figure. The back figure and the left leg are mirror images.
    * ===================================================================== */
 
-  var MAP_HALF = [[40, 31], [25, 32], [22, 50], [18, 78], [17, 105], [19, 150], [22, 200], [25, 244], [24, 262],
-    [23, 296], [26, 345], [30, 386], [28, 402], [25, 419], [29, 428], [39, 430], [47, 426], [46.5, 408],
-    [45, 391], [49, 345], [50.5, 300], [49.5, 264], [50.5, 244], [52.5, 200], [54, 150], [55, 129]];
+  var MAP_HALF = [[39,31],[25,33],[23,54],[16,82],[12,111],[13,144],
+    [17,181],[22,218],[23,243],[21,260],[17,291],[18,315],[24,348],
+    [28,384],[26,400],[20,418],[21,426],[31,430],[44,428],[47,422],
+    [44,404],[43,389],[46,359],[51,316],[50,295],[47,268],[49,245],
+    [48,225],[52,192],[54,151],[55,132]];
   var MAP_SPOT = [49, 51];
   /* Each segment: view ("F" or "B"), points, stroke width, and the part of
      `reach` over which it grows. */
@@ -1286,12 +1528,54 @@
     dB = smoothClosed(pts.map(function (p) { return [p[0] + 110, p[1]]; }));
     E("path", { d: dF }, E("clipPath", { id: "pinched-clip-f" }, defs));
     E("path", { d: dB }, E("clipPath", { id: "pinched-clip-b" }, defs));
-    var skin = { fill: "#eef3f1", stroke: "#7f918e", "stroke-width": 1.4, "stroke-linejoin": "round" };
+    gradient(defs,"map-skin",0,0,1,0,[[0,"#9bbdbb"],[0.2,"#e4f0ea"],[0.4,"#c1d8d3"],[0.5,"#99bab6"],[0.62,"#dae9e3"],[0.78,"#eff6f2"],[1,"#99bab6"]]);
+    var skin = { fill: "url(#map-skin)", stroke: "#628d89", "stroke-width": 1.4, "stroke-linejoin": "round" };
     var mark = { fill: "none", stroke: "#9aaaa7", "stroke-width": 1.1, "stroke-linecap": "round" };
     E("path", Object.assign({ d: dF }, skin), svg);
     E("path", Object.assign({ d: dB }, skin), svg);
-    E("path", Object.assign({ d: "M31 250q6 -5 12 0M67 250q6 -5 12 0M55 112v14M52.5 52a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" }, mark), svg);
-    E("path", Object.assign({ d: "M165 34v58M165 92v36M140 124q12 9 24 2M190 124q-12 9 -24 2M140 252h13M177 252h13M143 398q4 6 8 0M179 398q4 6 8 0" }, mark), svg);
+    /* Soft local volume across the knee, thigh and calf. Feather
+       every highlight into the continuous skin tone at the edges. */
+    var light = E("radialGradient",{id:"pinched-light",cx:"50%",cy:"50%",r:"50%"},defs);
+    var shade = E("radialGradient",{id:"pinched-shade",cx:"50%",cy:"50%",r:"50%"},defs);
+    [light,shade].forEach(function (g) {
+      [0,1].forEach(function (t) {
+        E("stop",{offset:t,"stop-color":g===light?"#fffef4":"#386e70","stop-opacity":1-t},g);
+      });
+    });
+    /* Landmark contours are mirrored about each figure's own midline. */
+    [55,165].forEach(function (x) {
+      [-1,1].forEach(function (side) {
+        var g = E("g",{ transform:"translate("+x+" 0) scale("+side+" 1)" },svg);
+        var volume = E("g",{"clip-path":x===55?"url(#pinched-clip-f)":"url(#pinched-clip-b)"},svg);
+        function model(dx,y,rx,ry,dark) {
+          E("ellipse",{cx:x+side*dx,cy:y,rx:rx,ry:ry,opacity:dark?0.31:0.67,
+            fill:dark?"url(#pinched-shade)":"url(#pinched-light)"},volume);
+        }
+        model(21,129,18,99,false);
+        model(8,177,9,65,true);
+        model(19,249,15,22,x===165);
+        model(27,301,12,65,false);
+        model(14,329,7,54,true);
+        model(21,393,9,21,false);
+        if (x===165) {
+          model(21,126,22,15,true);
+          model(18,104,26,29,false);
+        } else {
+          model(18,231,15,11,true);
+          model(18,258,12,10,true);
+        }
+        E("path",Object.assign({d:x===55 ?
+          "M0 128 Q10 97 37 87 M9 145 Q20 180 14 214 M10 240 Q18 231 28 240 Q26 261 16 256 M19 269 Q27 302 20 361 M11 414 Q15 406 14 393" :
+          "M0 79 Q11 57 31 65 M0 127 C11 139 35 132 40 116 M19 139 Q29 174 17 212 M9 249 Q17 254 30 248 M19 266 C7 296 15 310 20 315 Q38 304 29 268 M13 394 Q18 401 26 395"},mark),g);
+        E("path",{d:"M10 140 Q14 194 8 223 Q23 180 10 140 M13 275 Q23 316 14 362 Q30 306 13 275",
+          fill:"#fff",opacity:0.17},g);
+        for (var toe=0;toe<4;toe++) {
+          var tx=16+5*toe;
+          E("path",Object.assign({d:"M"+tx+" 428 l1 -5",opacity:x===55?0.8:0.3},mark),g);
+        }
+      });
+    });
+    E("path",Object.assign({ d:"M165 34 C165 78 165 88 165 129 M53 61 q2 5 4 0" },mark),svg);
 
     R.layers = { F: E("g", { "clip-path": "url(#pinched-clip-f)" }, svg), B: E("g", { "clip-path": "url(#pinched-clip-b)" }, svg) };
     R.spot = E("ellipse", { rx: 10, ry: 7.5, fill: COL.red }, R.layers.B);
@@ -1307,7 +1591,7 @@
     }
     R.pulses = [];
     for (k = 0; k < 4; k++) {
-      R.pulses.push(E("circle", { r: 3.4, fill: "#ffffff", stroke: COL.red, "stroke-width": 2 }, svg));
+      R.pulses.push(E("circle", { r: 2.6, fill: "#fff3cb", stroke: COL.red, "stroke-width": 1.2 }, svg));
     }
     g = E("g", null, svg);
     function fixed(text, x, y, anchor, size, weight) {
@@ -1350,7 +1634,7 @@
       v = sd.v; other = v === "F" ? "B" : "F";
       A(R.seg[k].base[v], "d", dd); A(R.seg[k].dots[v], "d", dd);
       A(R.seg[k].base[v], "stroke-width", sd.w); A(R.seg[k].dots[v], "stroke-width", sd.w);
-      op(R.seg[k].base[v], shown * (0.22 + 0.4 * s.pain));
+      op(R.seg[k].base[v], shown * (0.26 + 0.53 * s.pain));
       op(R.seg[k].dots[v], shown * (0.45 + 0.5 * s.pain));
       op(R.seg[k].base[other], 0); op(R.seg[k].dots[other], 0);
 
