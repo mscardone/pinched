@@ -473,6 +473,15 @@
       box.appendChild(b);
     }
     if (!STORIES.length) { each('[data-mode="story"]', function (el) { el.disabled = true; }); }
+    box = $("leveltext");
+    for (i = 0; box && i < LEVELS.length; i++) {
+      b = document.createElement("p");
+      var strong = document.createElement("strong");
+      strong.textContent = LEVELS[i].id + " and the " + LEVELS[i].root + " nerve root.";
+      b.appendChild(strong);
+      b.appendChild(document.createTextNode(" The pain may travel to " + LEVELS[i].path + ". " + LEVELS[i].weakness + " " + LEVELS[i].reflex));
+      box.appendChild(b);
+    }
   }
 
   function wire() {
@@ -493,6 +502,7 @@
         U.ex.pose = q.pose; U.ex.flex = q.flex; U.ex.load = q.load; U.ex.quick = b.getAttribute("data-quick");
         kick();
       }
+      else if (b.getAttribute("data-show") === "help") { openHelp(); }
       else if (b.hasAttribute("data-show")) {
         ev.preventDefault();
         applyLink(b.getAttribute("data-show"), !U.reduced);

@@ -112,6 +112,27 @@ main{max-width:600px;margin:0 auto;padding:0 12px 40px}
 .levelsum{margin:0;padding:6px 12px 2px;font-size:.95rem}
 .levelnote{margin:0;padding:2px 12px 12px;font-size:.86rem;color:var(--muted)}
 
+.edu{margin-top:22px;max-width:760px}
+.edu h2.sect{font-size:1.5rem;margin:22px 0 6px;color:var(--teal-ink)}
+.edu p{margin:.5rem 0}
+.edu ul,.edu ol{margin:.5rem 0;padding-left:1.3em}
+.edu li{margin:.3rem 0}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+details.rcard{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:10px 0;scroll-margin-top:76px}
+details.rcard summary{cursor:pointer;list-style:none;padding:14px 16px;font-family:Nunito,"Segoe UI",sans-serif;font-size:1.12rem;font-weight:700;display:flex;align-items:center;gap:10px;min-height:44px}
+details.rcard summary::-webkit-details-marker{display:none}
+details.rcard summary::after{content:"+";margin-left:auto;color:var(--teal);font-size:1.4rem;line-height:1}
+details.rcard[open] summary::after{content:"\2212"}
+details.rcard summary:focus-visible{outline-offset:-3px;border-radius:14px}
+details.rcard .body{padding:0 16px 16px}
+details.rcard h3{margin:14px 0 4px;color:var(--teal);font-family:Nunito,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1px;font-size:.76rem}
+details.rcard .showbtn{margin-top:12px;border-color:var(--teal);color:var(--teal);font-weight:600}
+.callout{background:var(--sea-light);border-left:4px solid var(--teal);padding:10px 12px;border-radius:8px;margin:10px 0}
+.warn{background:var(--red-soft);border-left:4px solid var(--red);padding:10px 12px;border-radius:8px;margin:10px 0}
+.warn .btn{border-color:var(--red);color:#8e2417;font-weight:600;margin-top:6px}
+.sources{font-size:.92rem}
+.sources li{margin:.45rem 0;overflow-wrap:anywhere}
+
 dialog.help{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
 dialog.help::backdrop{background:rgba(12,52,54,.6)}
 dialog.help .head{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
@@ -242,6 +263,166 @@ footer a{color:var(--sea)}
 </section>
 </div>
 </div>
+
+<section class="edu" id="learn" aria-label="Patient education">
+  <h2 class="sect">Your lower back in plain words</h2>
+  <div class="intro">
+    <p>Your lower back has five bones called the <strong>lumbar vertebrae</strong>. They are named L1 to L5, and they sit on a bone called the sacrum. A <strong>disc</strong> sits between each pair of bones. Each disc is named for the bones above and below it, such as L4-L5.</p>
+    <p>The spinal cord ends near the top of the lower back. Below that point, the nerves run down as separate strands inside a sleeve called the <strong>nerve sac</strong>. At each level, a pair of <strong>nerve roots</strong> leaves the spine and travels toward the legs.</p>
+    <div class="callout"><strong>The key idea:</strong> a disc can push out of place and irritate a nerve root. The problem is in the back, but the pain is often felt in the leg.</div>
+  </div>
+
+  <div class="warn">
+    <strong>Know the warning signs.</strong> Some signs mean that back or leg pain needs care quickly. The Get help now button lists them.
+    <div><button type="button" class="btn" data-show="help" id="show-help">Show the warning signs</button></div>
+  </div>
+
+  <h2 class="sect">The disc and the nerve</h2>
+
+  <details class="rcard" id="edu-healthy">
+    <summary>A healthy disc</summary>
+    <div class="body">
+      <p>A disc has a tough wall made of rings and a soft center. It works as a cushion between the bones, and it moves and carries your weight all day.</p>
+      <p>Bending is normal. When you bend forward, the soft center shifts back a little. When you arch back, it shifts forward a little.</p>
+      <button type="button" class="btn showbtn" data-show="story-1" id="show-1">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-herniates">
+    <summary>How a disc herniates</summary>
+    <div class="body">
+      <p>A disc herniates when its soft center pushes out through its wall. In this app, the center pushes backward and to one side, where it can meet a nerve root.</p>
+      <p>Small tears can form in the wall. They start on the inside and grow outward. Repeated bending under load can contribute, along with age, heredity and smoking. Often no single event is to blame.</p>
+      <h3>The four stages</h3>
+      <ul>
+        <li>In a <strong>bulge</strong>, the edge of the disc widens, and the wall stays whole.</li>
+        <li>In a <strong>protrusion</strong>, the center pushes out in one spot. The base is wider than the part that sticks out, and the outer wall still holds.</li>
+        <li>In an <strong>extrusion</strong>, the center breaks through the wall. The part outside is wider than its neck.</li>
+        <li>In a <strong>sequestration</strong>, a piece separates and sits apart from the disc.</li>
+      </ul>
+      <div class="callout">Bending is a normal part of life.</div>
+      <button type="button" class="btn showbtn" data-show="story-2" id="show-2">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-leg">
+    <summary>Why the leg hurts</summary>
+    <div class="body">
+      <p>A herniated disc can hurt the nerve root in two ways at the same time.</p>
+      <ul>
+        <li>The first is <strong>contact</strong>. The disc presses on the nerve root.</li>
+        <li>The second is <strong>chemical irritation</strong>. The soft center irritates the nerve root, and the root becomes swollen and sore.</li>
+      </ul>
+      <p>An irritated nerve sends pain along its path. That is why a problem in the back can hurt in the buttock, the thigh, the calf or the foot. Leg pain from an irritated nerve root in the lower back is often called sciatica.</p>
+      <button type="button" class="btn showbtn" data-show="story-3" id="show-3">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-levels">
+    <summary>Which disc and which leg</summary>
+    <div class="body">
+      <p>Each disc sits next to a different nerve root, so each level has its own pain path. The herniation is usually on one side, and the pain is felt in the leg on that side.</p>
+      <div id="leveltext"></div>
+      <p>Most herniations occur at L4-L5 and L5-S1. Real pain maps overlap, so your pain may not match the picture exactly.</p>
+      <button type="button" class="btn showbtn" data-show="explore-2" id="show-levels">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-scan">
+    <summary>Do I need a scan?</summary>
+    <div class="body">
+      <p>Bulging discs are common in people who have no pain. In studies of people without pain, about 30% of people aged 20 had a bulging disc, and the share rose to 84% at age 80.</p>
+      <p>For this reason, many people with back pain do not need a scan right away. Your clinician can tell you whether a scan would help you.</p>
+      <button type="button" class="btn showbtn" data-show="explore-1" id="show-scan">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <h2 class="sect">Getting better</h2>
+
+  <details class="rcard" id="edu-mckenzie">
+    <summary>McKenzie exercises</summary>
+    <div class="body">
+      <p>McKenzie exercises bend the spine backward in gentle stages.</p>
+      <ol>
+        <li>You lie face down.</li>
+        <li>You prop yourself up on your elbows, and your hips stay on the floor.</li>
+        <li>You press up with your arms while your hips stay down.</li>
+        <li>You stand, place your hands on your hips and lean back.</li>
+      </ol>
+      <h3>Watch where the pain goes</h3>
+      <p>Pain that leaves the leg and gathers in the back is called <strong>centralization</strong>. It is a good sign, even if the back feels sorer for a while.</p>
+      <div class="warn">If the pain moves farther down the leg, stop and call your clinician.</div>
+      <h3>How this is thought to work</h3>
+      <p>Bending backward may ease the pressure and irritation on the nerve root. The exercise does not push the herniation back in.</p>
+      <p>Some people do better with other directions of movement. A physical therapist can find the right one for you.</p>
+      <button type="button" class="btn showbtn" data-show="story-4" id="show-4">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-calming">
+    <summary>Calming the nerve</summary>
+    <div class="body">
+      <p>A swollen nerve root can settle with time. These treatments may help it calm down.</p>
+      <ul>
+        <li>You can change your activities for a while.</li>
+        <li>You can use heat on the low back.</li>
+        <li>You can take anti-inflammatory medicine.</li>
+        <li>Your clinician may prescribe steroid pills.</li>
+        <li>Your clinician may offer an epidural injection, which places steroid medicine beside the nerve root.</li>
+      </ul>
+      <p>The relief from these treatments is modest, and it is mostly short term. They calm the nerve, but they do not change the disc.</p>
+      <div class="callout">Ask which medicines are safe for you. Ask first if you have kidney disease or stomach ulcers, if you take blood thinners, or if you are pregnant.</div>
+      <button type="button" class="btn showbtn" data-show="story-5" id="show-5">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-heals">
+    <summary>How it heals</summary>
+    <div class="body">
+      <p>The body can clear a herniation without help. Immune cells gather around the herniated piece and break it down over months.</p>
+      <p>In pooled studies, about 7 in 10 herniations got smaller without surgery, mostly within 6 months. Pieces that had broken through the wall, or had broken free, shrank more often than contained bulges.</p>
+      <button type="button" class="btn showbtn" data-show="story-6" id="show-6">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-moving">
+    <summary>Moving again</summary>
+    <div class="body">
+      <p>Movement helps recovery. Walking is a good way to begin, and short rests are fine when you need them. Long bed rest does not help.</p>
+      <p>To lift, you can hinge at the hips and keep your back straight. The animation shows a hip hinge beside a rounded lift.</p>
+      <button type="button" class="btn showbtn" data-show="story-7" id="show-7">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-surgery">
+    <summary>When surgery helps</summary>
+    <div class="body">
+      <p>Surgery is considered in three situations.</p>
+      <ul>
+        <li>The first is weakness that is getting worse.</li>
+        <li>The second is cauda equina syndrome, which is an emergency.</li>
+        <li>The third is leg pain that has not settled after weeks of care.</li>
+      </ul>
+      <p>In the operation, the surgeon removes the piece of disc that is pressing on the nerve root.</p>
+      <button type="button" class="btn showbtn" data-show="story-8" id="show-8">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <h2 class="sect">Sources</h2>
+  <div class="intro sources">
+    <p>These studies support the numbers and the main claims on this page.</p>
+    <ul>
+      <li data-not-prose>Callaghan and McGill, 2001. Disc herniation in pig neck segments under repeated bending. <a href="https://doi.org/10.1016/s0268-0033(00)00063-2" rel="noopener">doi.org/10.1016/s0268-0033(00)00063-2</a></li>
+      <li data-not-prose>May and colleagues, 2018. Centralization and prognosis. <a href="https://doi.org/10.1016/j.msksp.2018.09.006" rel="noopener">doi.org/10.1016/j.msksp.2018.09.006</a></li>
+      <li data-not-prose>Cochrane review, 2023. The McKenzie method for recent nonspecific low back pain. <a href="https://doi.org/10.1002/14651858.CD009711.pub2" rel="noopener">doi.org/10.1002/14651858.CD009711.pub2</a></li>
+      <li data-not-prose>Cochrane review, 2016. Anti-inflammatory medicines for sciatica. <a href="https://doi.org/10.1002/14651858.CD012382" rel="noopener">doi.org/10.1002/14651858.CD012382</a></li>
+      <li data-not-prose>Cochrane review, 2022. Steroids by mouth or by injection into a muscle or a vein. <a href="https://doi.org/10.1002/14651858.CD012450.pub2" rel="noopener">doi.org/10.1002/14651858.CD012450.pub2</a></li>
+      <li data-not-prose>Cochrane review, 2020. Epidural steroid injections. <a href="https://doi.org/10.1002/14651858.CD013577" rel="noopener">doi.org/10.1002/14651858.CD013577</a></li>
+      <li data-not-prose>Meta-analysis, 2024. Shrinkage of lumbar disc herniations without surgery. <a href="https://doi.org/10.1097/BSD.0000000000001490" rel="noopener">doi.org/10.1097/BSD.0000000000001490</a></li>
+      <li data-not-prose>Brinjikji and colleagues, 2015. Scan findings in people without pain. <a href="https://doi.org/10.3174/ajnr.A4173" rel="noopener">doi.org/10.3174/ajnr.A4173</a></li>
+    </ul>
+  </div>
+</section>
 </main>
 
 <footer>
