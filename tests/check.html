@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pinched contract checks</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:0 16px 40px;background:#F5F3EC;color:#1f2b2b;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45}
+h1{font-size:1.3rem;margin:14px 0 4px;color:#145C60}
+#summary{font-weight:700;padding:8px 12px;border-radius:8px;background:#fff;border:1px solid #dfe3dd;display:inline-block}
+#summary.pass{background:#d7e9e5;color:#0c3436}
+#summary.fail{background:#f6d9d3;color:#6b1f14}
+ol{padding-left:0;list-style:none;max-width:900px}
+li{background:#fff;border:1px solid #dfe3dd;border-radius:8px;margin:6px 0;padding:6px 10px}
+li b{display:inline-block;min-width:52px}
+li.pass b{color:#145C60} li.fail b{color:#c8402f} li.skip b{color:#5f6b6a}
+li small{display:block;color:#5f6b6a;white-space:pre-wrap;word-break:break-word}
+#stage{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+#stage svg{background:#fff;border:1px solid #dfe3dd;flex:0 0 auto}
+#side{width:400px;height:520px}#axial{width:400px;height:400px}#map{width:220px;height:460px}
+</style>
+</head>
+<body>
+<h1>Pinched contract checks</h1>
+<p>This page tests <code>scene.js</code> against the contract in <code>docs/SCENE_BRIEF.md</code>, and it tests the story and level data. It does not test details of one particular drawing.</p>
+<p id="summary">The checks are running.</p>
+<ol id="out"></ol>
+<div id="stage">
+  <svg id="side"></svg><svg id="axial"></svg><svg id="map"></svg>
+</div>
+
+<script>
+/* Count every use of the clock, timers, random numbers and the network while the scene runs. */
+var Guard = { on: false, random: 0, clock: 0, timers: 0, network: 0, notes: [] };
+(function () {
+  function note(kind, what) { Guard[kind]++; if (Guard.notes.length < 12) { Guard.notes.push(what); } }
+  function wrap(obj, name, kind) {
+    var orig = obj && obj[name];
+    if (typeof orig !== "function") { return; }
+    obj[name] = function () { if (Guard.on) { note(kind, name); } return orig.apply(this, arguments); };
+  }
+  wrap(Math, "random", "random");
+  wrap(window.performance, "now", "clock");
+  wrap(window, "setTimeout", "timers");
+  wrap(window, "setInterval", "timers");
+  wrap(window, "requestAnimationFrame", "timers");
+  wrap(window, "requestIdleCallback", "timers");
+  wrap(window, "fetch", "network");
+  wrap(window.navigator, "sendBeacon", "network");
+  if (window.XMLHttpRequest) { wrap(XMLHttpRequest.prototype, "open", "network"); }
+  var RealDate = Date;
+  window.Date = new Proxy(RealDate, {
+    construct: function (target, args) { if (Guard.on && !args.length) { note("clock", "new Date"); } return new (Function.prototype.bind.apply(target, [null].concat(args)))(); },
+    apply: function (target, self, args) { if (Guard.on) { note("clock", "Date()"); } return target.apply(self, args); },
+    get: function (target, key) {
+      if (key === "now") { return function () { if (Guard.on) { note("clock", "Date.now"); } return RealDate.now(); }; }
+      return target[key];
+    }
+  });
+  ["Image", "WebSocket", "EventSource", "Worker"].forEach(function (name) {
+    var Orig = window[name];
+    if (typeof Orig !== "function") { return; }
+    window[name] = new Proxy(Orig, {
+      construct: function (target, args) { if (Guard.on) { note("network", "new " + name); } return new (Function.prototype.bind.apply(target, [null].concat(args)))(); }
+    });
+  });
+  Guard.on = true;   /* scene.js loads next, and its top level is watched too */
+})();
+</script>
+<script src="../scene.js"></script>
+<script>Guard.on = false;</script>
+<script src="../version.js"></script>
+<script src="../levels.js"></script>
+<script src="../stories.js"></script>
+<script src="../app.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var Scene = window.PinchedScene, Core = window.PinchedCore;
+  var VIEWS = { side: "0 0 400 520", axial: "0 0 400 400", map: "0 0 220 460" };
+  var LEVELS = ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"];
+  var POSES = ["stand", "sit", "bend", "lift", "hinge", "walk", "supine", "prone", "elbows", "pressup", "backbend"];
+  var RANGE = { flex: [-1, 1], load: [0, 1], tear: [0, 1], hern: [0, 4], swell: [0, 1], pain: [0, 1],
+                reach: [0, 1], cells: [0, 1], toolK: [0, 1], canal: [0, 1], slip: [0, 1], height: [0, 1] };
+  var DEFAULTS = { level: "L5-S1", side: "R", flex: 0, load: 0.3, tear: 0, hern: 0, swell: 0, pain: 0, reach: 0,
+                   pose: "stand", poseMix: null, cells: 0, tool: "none", toolK: 0, labels: "full", t: 0,
+                   reduced: false, canal: 0, height: 1, slip: 0, zone: "paracentral" };
+  var BASE1 = { level: "L5-S1", side: "R", flex: 0.2, load: 0.5, tear: 0.6, hern: 2.6, swell: 0.6, pain: 0.8,
+                reach: 0.8, cells: 0.5, tool: "injection", toolK: 0.6, pose: "stand", labels: "full", t: 1.3 };
+  var BASE2 = { level: "L3-L4", side: "L", flex: -0.4, load: 0.2, tear: 0.3, hern: 3.7, swell: 0.3, pain: 0.5,
+                reach: 0.5, cells: 0.2, tool: "surgery", toolK: 0.5, pose: "sit", labels: "few", t: 0.4 };
+
+  var svgs = { side: document.getElementById("side"), axial: document.getElementById("axial"), map: document.getElementById("map") };
+  var out = document.getElementById("out"), results = [];
+
+  function merge(a, b) { var o = {}, k; for (k in a) { o[k] = a[k]; } for (k in b) { o[k] = b[k]; } return o; }
+  function draw(state) { Guard.on = true; try { Scene.draw(state); } finally { Guard.on = false; } }
+  /* The picture as text. Elements that are not displayed are left out, because they are not part of the picture. */
+  function snap() {
+    var parts = [], cache = new Map(), name;
+    for (name in svgs) {
+      Array.prototype.forEach.call(svgs[name].querySelectorAll("*"), function (e) {
+        if (!e.closest("defs,clipPath,pattern,mask,marker,symbol") && opacityOf(e, cache) === 0) { parts.push("-"); return; }
+        var s = e.tagName, i;
+        for (i = 0; i < e.attributes.length; i++) { s += " " + e.attributes[i].name + "=" + e.attributes[i].value; }
+        parts.push(s);
+      });
+    }
+    return parts.join("\n");
+  }
+  function pause() { return new Promise(function (done) { setTimeout(done, 0); }); }
+  function Skip(why) { this.why = why; }
+
+  function report(kind, name, detail) {
+    var li = document.createElement("li");
+    li.className = kind;
+    li.innerHTML = "<b>" + (kind === "pass" ? "PASS" : kind === "fail" ? "FAIL" : "SKIP") + "</b> ";
+    li.appendChild(document.createTextNode(name));
+    if (detail) { var s = document.createElement("small"); s.textContent = detail; li.appendChild(s); }
+    out.appendChild(li);
+    results.push({ result: kind, name: name, detail: detail || "" });
+  }
+
+  var tests = [];
+  function test(name, fn) { tests.push({ name: name, fn: fn }); }
+  function fail(msg) { throw new Error(msg); }
+  function must(cond, msg) { if (!cond) { fail(msg); } }
+
+  /* ---------- measuring what is on screen ---------- */
+
+  var GRAPHIC = "path,circle,ellipse,line,rect,polygon,polyline,text,use";
+  function shapes(svg) {
+    return Array.prototype.filter.call(svg.querySelectorAll(GRAPHIC), function (e) {
+      return !e.closest("defs,clipPath,pattern,mask,marker,symbol,linearGradient,radialGradient");
+    });
+  }
+  function scaleOf(svg) { return svg.getBoundingClientRect().width / svg.viewBox.baseVal.width; }
+
+  /* Opacity of an element with all of its ancestors, 0 when it is not displayed. */
+  function opacityOf(el, cache) {
+    var o = 1, n = el, v, cs;
+    while (n && n.nodeType === 1 && n.tagName.toLowerCase() !== "body") {
+      v = cache ? cache.get(n) : undefined;
+      if (v === undefined) {
+        cs = getComputedStyle(n);
+        v = (cs.display === "none" || cs.visibility === "hidden") ? 0 : parseFloat(cs.opacity);
+        if (isNaN(v)) { v = 1; }
+        if (cache) { cache.set(n, v); }
+      }
+      o *= v;
+      if (o === 0) { return 0; }
+      if (n.tagName.toLowerCase() === "svg") { break; }
+      n = n.parentNode;
+    }
+    return o;
+  }
+
+  function measure(list) {
+    var cache = new Map(), rec = new Array(list.length), i, e, r, o;
+    for (i = 0; i < list.length; i++) {
+      e = list[i].el;
+      o = opacityOf(e, cache);
+      if (o > 0.1) {
+        r = e.getBoundingClientRect();
+        rec[i] = [o, (r.left - list[i].ox) / list[i].sc, (r.top - list[i].oy) / list[i].sc,
+                  (r.right - list[i].ox) / list[i].sc, (r.bottom - list[i].oy) / list[i].sc];
+      } else { rec[i] = [o]; }
+    }
+    return rec;
+  }
+  function shapeList() {
+    var list = [], name, r, sc;
+    for (name in svgs) {
+      r = svgs[name].getBoundingClientRect(); sc = scaleOf(svgs[name]);
+      shapes(svgs[name]).forEach(function (e) { list.push({ el: e, view: name, ox: r.left, oy: r.top, sc: sc }); });
+    }
+    return list;
+  }
+  /* The largest movement and the largest change in opacity between two measurements. */
+  function change(a, b, list) {
+    var best = { move: 0, fade: 0, moveEl: null, fadeEl: null }, i, d, f, wa, ha, wb, hb;
+    for (i = 0; i < a.length; i++) {
+      f = Math.abs(a[i][0] - b[i][0]);
+      if (f > best.fade) { best.fade = f; best.fadeEl = list[i]; }
+      if (a[i].length < 5 || b[i].length < 5) { continue; }
+      wa = a[i][3] - a[i][1]; ha = a[i][4] - a[i][2]; wb = b[i][3] - b[i][1]; hb = b[i][4] - b[i][2];
+      if (Math.max(wa, ha) < 0.5) { d = Math.max(wb, hb); }
+      else if (Math.max(wb, hb) < 0.5) { d = Math.max(wa, ha); }
+      else { d = Math.max(Math.abs(a[i][1] - b[i][1]), Math.abs(a[i][2] - b[i][2]), Math.abs(a[i][3] - b[i][3]), Math.abs(a[i][4] - b[i][4])); }
+      if (d > best.move) { best.move = d; best.moveEl = list[i]; }
+    }
+    return best;
+  }
+  function describe(item) {
+    if (!item) { return "an element"; }
+    var e = item.el, s = "<" + e.tagName.toLowerCase();
+    ["id", "class", "data-part", "data-bone"].forEach(function (a) { if (e.getAttribute(a)) { s += " " + a + '="' + e.getAttribute(a) + '"'; } });
+    return s + "> in the " + item.view + " view";
+  }
+
+  /*
+   * Sweep one value and look for a jump. A smooth change gets smaller when the
+   * step gets smaller. A jump stays the same size however small the step is.
+   */
+  function sweep(list, make, from, to, steps) {
+    var prev = null, v, i, rec, c, worst = [], problems = [];
+    var recs = [];
+    for (i = 0; i <= steps; i++) {
+      v = from + (to - from) * i / steps;
+      draw(make(v)); rec = measure(list);
+      if (prev) { c = change(prev, rec, list); c.a = from + (to - from) * (i - 1) / steps; c.b = v; recs.push(c); }
+      prev = rec;
+    }
+    function refine(c, key, floor, unit) {
+      var sub = 8, p = null, j, r, cc, big = 0, el = null;
+      for (j = 0; j <= sub; j++) {
+        draw(make(c.a + (c.b - c.a) * j / sub)); r = measure(list);
+        if (p) { cc = change(p, r, list); if (cc[key] > big) { big = cc[key]; el = cc[key + "El"]; } }
+        p = r;
+      }
+      if (big > Math.max(floor, 0.4 * c[key])) {
+        problems.push(describe(el) + " jumps by " + big.toFixed(2) + unit + " between " + c.a.toFixed(4) + " and " + c.b.toFixed(4));
+      }
+    }
+    recs.slice().sort(function (x, y) { return y.move - x.move; }).slice(0, 2).forEach(function (c) {
+      if (c.move > 1.2) { refine(c, "move", 0.8, " units"); }
+    });
+    recs.slice().sort(function (x, y) { return y.fade - x.fade; }).slice(0, 2).forEach(function (c) {
+      if (c.fade > 0.12) { refine(c, "fade", 0.06, " of opacity"); }
+    });
+    return problems;
+  }
+
+  function visibleTexts(svg) {
+    var r0 = svg.getBoundingClientRect(), sc = scaleOf(svg);
+    return Array.prototype.filter.call(svg.querySelectorAll("text"), function (t) {
+      return !t.closest("defs") && t.textContent.trim() && opacityOf(t) > 0.05;
+    }).map(function (t) {
+      var r = t.getBoundingClientRect(), m = t.getScreenCTM(), cs = getComputedStyle(t);
+      return { el: t, text: t.textContent.trim(),
+               x0: (r.left - r0.left) / sc, y0: (r.top - r0.top) / sc, x1: (r.right - r0.left) / sc, y1: (r.bottom - r0.top) / sc,
+               size: parseFloat(cs.fontSize) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) / sc,
+               stroke: cs.stroke, paintOrder: cs.paintOrder };
+    });
+  }
+
+  /* ---------- the checks ---------- */
+
+  test("scene.js defines window.PinchedScene with version, mount, draw and poses.", function () {
+    must(Scene && typeof Scene === "object", "window.PinchedScene is missing.");
+    must(typeof Scene.version === "string" && /^\d+\.\d+\.\d+/.test(Scene.version), "version must be a string such as 1.0.0.");
+    must(typeof Scene.mount === "function", "mount must be a function.");
+    must(typeof Scene.draw === "function", "draw must be a function.");
+    must(Array.isArray(Scene.poses), "poses must be a list.");
+  });
+
+  test("The poses list matches the contract.", function () {
+    must(Scene.poses.length === POSES.length, "There must be " + POSES.length + " poses.");
+    POSES.forEach(function (p) { must(Scene.poses.indexOf(p) >= 0, 'The pose "' + p + '" is missing.'); });
+  });
+
+  test("mount() fills the three views and sets each viewBox.", function () {
+    Guard.on = true;
+    try { Scene.mount({ side: svgs.side, axial: svgs.axial, map: svgs.map }); } finally { Guard.on = false; }
+    Object.keys(VIEWS).forEach(function (name) {
+      var vb = (svgs[name].getAttribute("viewBox") || "").trim().replace(/[\s,]+/g, " ");
+      must(vb === VIEWS[name], "The " + name + " view has viewBox \"" + vb + "\" and needs \"" + VIEWS[name] + "\".");
+      must(shapes(svgs[name]).length > 0, "The " + name + " view is empty after mount().");
+    });
+  });
+
+  test("An empty state draws the defaults, and so does a state of missing values.", function () {
+    draw(DEFAULTS); var a = snap();
+    draw(merge(BASE1, {})); draw({}); must(snap() === a, "draw({}) differs from a state that holds every default.");
+    draw(merge(BASE2, {})); draw({ level: undefined, flex: undefined, hern: null, poseMix: null, tool: undefined, labels: undefined });
+    must(snap() === a, "A state with undefined or null fields differs from the defaults.");
+  });
+
+  test("Numbers outside their range are clamped.", function () {
+    var bad = [];
+    ["flex", "load", "tear", "hern", "swell", "pain", "reach", "cells", "toolK"].forEach(function (f) {
+      [0, 1].forEach(function (end) {
+        var edge = RANGE[f][end], far = edge + (end ? 7.5 : -7.5), o = {}, p = {};
+        o[f] = edge; p[f] = far;
+        draw(merge(BASE1, o)); var a = snap();
+        draw(merge(BASE1, p));
+        if (snap() !== a) { bad.push(f + " = " + far + " is not drawn like " + edge); }
+      });
+    });
+    [[-3, 0], [4, 1]].forEach(function (pair) {
+      draw(merge(BASE1, { poseMix: { from: "stand", to: "bend", k: pair[1] } })); var a = snap();
+      draw(merge(BASE1, { poseMix: { from: "stand", to: "bend", k: pair[0] } }));
+      if (snap() !== a) { bad.push("poseMix.k = " + pair[0] + " is not drawn like " + pair[1]); }
+    });
+    must(!bad.length, bad.join("\n"));
+  });
+
+  function variedStates() {
+    var seed = 12345, list = [], i, f;
+    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+    for (i = 0; i < 24; i++) {
+      var s = { level: LEVELS[Math.floor(rnd() * 5)], side: rnd() < 0.5 ? "L" : "R",
+                pose: POSES[Math.floor(rnd() * POSES.length)], tool: ["none", "injection", "surgery"][Math.floor(rnd() * 3)],
+                labels: ["full", "few", "none"][Math.floor(rnd() * 3)], t: rnd() * 20, reduced: rnd() < 0.2 };
+      for (f in RANGE) { if (f !== "canal" && f !== "slip" && f !== "height") { s[f] = RANGE[f][0] + rnd() * (RANGE[f][1] - RANGE[f][0]); } }
+      if (rnd() < 0.4) { s.poseMix = { from: POSES[Math.floor(rnd() * POSES.length)], to: POSES[Math.floor(rnd() * POSES.length)], k: rnd() }; }
+      list.push(s);
+    }
+    return list;
+  }
+
+  test("The same state always draws the same picture, whatever was drawn before.", function () {
+    var states = variedStates(), first = [], i;
+    for (i = 0; i < states.length; i++) { draw(states[i]); first.push(snap()); }
+    for (i = states.length - 1; i >= 0; i--) {
+      draw(states[(i * 7) % states.length]);
+      draw(states[i]);
+      must(snap() === first[i], "State number " + (i + 1) + " drew differently the second time.");
+    }
+  });
+
+  test("draw() creates and removes no elements. It only changes attributes.", function () {
+    var counts = {}, name, records = [], obs = new MutationObserver(function (m) { records = records.concat(m); });
+    for (name in svgs) { counts[name] = svgs[name].querySelectorAll("*").length; obs.observe(svgs[name], { childList: true, subtree: true, characterData: true }); }
+    variedStates().forEach(draw);
+    records = records.concat(obs.takeRecords()); obs.disconnect();
+    must(!records.length, "draw() changed the element tree " + records.length + " times. The first change was to <" +
+      (records[0] && records[0].target.nodeName) + ">.");
+    for (name in svgs) { must(svgs[name].querySelectorAll("*").length === counts[name], "The number of elements in the " + name + " view changed."); }
+  });
+
+  test("The scene uses no images, SMIL animation, CSS animation or outside files.", function () {
+    var bad = [], name;
+    for (name in svgs) {
+      var svg = svgs[name];
+      var banned = svg.querySelectorAll("image,animate,animateTransform,animateMotion,set,script,foreignObject,iframe,video,audio");
+      if (banned.length) { bad.push("The " + name + " view contains <" + banned[0].tagName + ">."); }
+      Array.prototype.forEach.call(svg.querySelectorAll("style"), function (st) {
+        if (/@keyframes|animation|transition|@import|url\(\s*["']?(https?:|\/\/)/i.test(st.textContent)) { bad.push("A style block in the " + name + " view uses animation or an outside file."); }
+      });
+      Array.prototype.forEach.call(svg.querySelectorAll("*"), function (e) {
+        var href = e.getAttribute("href") || e.getAttribute("xlink:href");
+        if (href && href.charAt(0) !== "#") { bad.push("<" + e.tagName + "> links to " + href); }
+        var cs = getComputedStyle(e);
+        if (cs.animationName && cs.animationName !== "none") { bad.push("<" + e.tagName + "> has a CSS animation."); }
+        if (parseFloat(cs.transitionDuration) > 0) { bad.push("<" + e.tagName + "> has a CSS transition."); }
+        ["fill", "stroke", "filter", "mask", "clip-path", "style"].forEach(function (a) {
+          var v = e.getAttribute(a);
+          if (v && /url\(\s*["']?(?!#)/.test(v)) { bad.push("<" + e.tagName + "> " + a + " points outside the file."); }
+        });
+      });
+    }
+    must(!bad.length, bad.slice(0, 6).join("\n"));
+  });
+
+  test("Every level, side, stage, posture and tool draws without errors.", async function () {
+    var n = 0, li, si, h, fi, ti, tools = ["none", "injection", "surgery"];
+    for (li = 0; li < 5; li++) {
+      for (si = 0; si < 2; si++) {
+        for (h = 0; h <= 8; h++) {
+          for (fi = -1; fi <= 1; fi++) {
+            for (ti = 0; ti < 3; ti++) {
+              draw({ level: LEVELS[li], side: si ? "L" : "R", hern: h / 2, flex: fi, load: (h % 3) / 2, tear: h / 8,
+                     swell: 0.7, pain: 0.8, reach: h / 8, cells: ti / 2, tool: tools[ti], toolK: 0.7,
+                     pose: POSES[(li + h + ti) % POSES.length], t: n * 0.37 });
+              n++;
+            }
+          }
+        }
+      }
+      await pause();
+    }
+    Scene.poses.forEach(function (p) { draw({ pose: p, flex: 0.5 }); draw({ pose: p, flex: -0.5 }); });
+    draw({ canal: 0.5, height: 0.5, slip: 0.5, zone: "central" });
+    return n + " states were drawn.";
+  });
+
+  test("Each view has labels in real text, at least 11 units tall, with an outline.", function () {
+    var bad = [], total = 0, name;
+    [merge(BASE1, { labels: "full" }), merge(BASE2, { labels: "full" }), { labels: "full" }, { labels: "few", hern: 3 }].forEach(function (st) {
+      draw(st);
+      for (name in svgs) {
+        visibleTexts(svgs[name]).forEach(function (t) {
+          total++;
+          if (t.size < 10.99) { bad.push('"' + t.text + '" in the ' + name + " view is " + t.size.toFixed(1) + " units tall."); }
+          if (!t.stroke || t.stroke === "none") { bad.push('"' + t.text + '" in the ' + name + " view has no outline."); }
+        });
+      }
+    });
+    draw({ labels: "full", hern: 2 });
+    for (name in svgs) { must(visibleTexts(svgs[name]).length > 0, "The " + name + " view shows no text labels."); }
+    must(!bad.length, bad.slice(0, 8).join("\n"));
+    return total + " labels were measured.";
+  });
+
+  test("Labels never overlap one another, and none is cut off by the edge of its view.", async function () {
+    var bad = {}, count = 0, li, si, fi, h, mode, ti, name, tools = ["none", "injection", "surgery"];
+    for (li = 0; li < 5; li++) {
+      for (si = 0; si < 2; si++) {
+        for (fi = -1; fi <= 1; fi++) {
+          for (h = 0; h <= 4; h++) {
+            for (mode = 0; mode < 2; mode++) {
+              ti = h >= 2 ? (li + si + fi + h + 9) % 3 : 0;
+              var st = { level: LEVELS[li], side: si ? "L" : "R", flex: fi, load: fi > 0 ? 1 : 0.3, hern: h, tear: h / 4,
+                         swell: 0.7, pain: 0.8, reach: 1, cells: h > 2 ? 0.6 : 0, tool: tools[ti], toolK: 0.8,
+                         labels: mode ? "few" : "full", pose: POSES[(li + h) % POSES.length], t: 0.6 };
+              draw(st); count++;
+              for (name in svgs) {
+                var vb = svgs[name].viewBox.baseVal, ts = visibleTexts(svgs[name]), i, j, a, b, key;
+                for (i = 0; i < ts.length; i++) {
+                  a = ts[i];
+                  if (a.x0 < -1 || a.y0 < -1 || a.x1 > vb.width + 1 || a.y1 > vb.height + 1) {
+                    key = name + ': "' + a.text + '" is cut off';
+                    bad[key] = bad[key] || (st.level + " " + st.side + " flex " + fi + " hern " + h + " labels " + st.labels);
+                  }
+                  for (j = i + 1; j < ts.length; j++) {
+                    b = ts[j];
+                    if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) {
+                      key = name + ': "' + a.text + '" overlaps "' + b.text + '"';
+                      bad[key] = bad[key] || (st.level + " " + st.side + " flex " + fi + " hern " + h + " labels " + st.labels);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      await pause();
+    }
+    var keys = Object.keys(bad);
+    must(!keys.length, keys.slice(0, 10).map(function (k) { return k + " (first seen at " + bad[k] + ")"; }).join("\n"));
+    return count + " states were checked.";
+  });
+
+  test("No two vertebrae overlap at any posture, load or level.", async function () {
+    var bones = Array.prototype.slice.call(svgs.side.querySelectorAll('[data-part="bone"]'));
+    if (!bones.length) { return new Skip('The scene marks no elements with data-part="bone", so this check has nothing to measure.'); }
+    var pt = svgs.side.createSVGPoint(), bad = {}, count = 0, li, fi, lo, h;
+    function check(tag) {
+      var pts = bones.map(function (b) {
+        var len = b.getTotalLength(), m = b.getScreenCTM(), list = [], i, p;
+        for (i = 0; i < 96; i++) { p = b.getPointAtLength(len * i / 96); list.push(new DOMPoint(p.x, p.y).matrixTransform(m)); }
+        return list;
+      });
+      var inv = bones.map(function (b) { return b.getScreenCTM().inverse(); });
+      bones.forEach(function (a, ai) {
+        bones.forEach(function (b, bi) {
+          if (ai === bi || a.getAttribute("data-bone") === b.getAttribute("data-bone")) { return; }
+          for (var i = 0; i < pts[ai].length; i++) {
+            var q = pts[ai][i].matrixTransform(inv[bi]);
+            pt.x = q.x; pt.y = q.y;
+            if (b.isPointInFill(pt)) {
+              var key = [a.getAttribute("data-bone"), b.getAttribute("data-bone")].sort().join(" and ");
+              bad[key] = bad[key] || tag; return;
+            }
+          }
+        });
+      });
+    }
+    for (li = 0; li < 5; li++) {
+      for (fi = -2; fi <= 2; fi++) {
+        for (lo = 0; lo <= 2; lo++) {
+          for (h = 0; h <= 4; h += 4) {
+            draw({ level: LEVELS[li], flex: fi / 2, load: lo / 2, hern: h, tear: h / 4 });
+            check(LEVELS[li] + " flex " + (fi / 2) + " load " + (lo / 2) + " hern " + h); count++;
+          }
+        }
+      }
+      await pause();
+    }
+    var keys = Object.keys(bad);
+    must(!keys.length, keys.slice(0, 8).map(function (k) { return k + " overlap (first seen at " + bad[k] + ")"; }).join("\n"));
+    return bones.length + " bone shapes were checked in " + count + " states.";
+  });
+
+  test("No number field makes the picture jump as it moves.", async function () {
+    var list = shapeList(), problems = [], fields = ["flex", "load", "tear", "hern", "swell", "pain", "reach", "cells", "toolK"];
+    var bases = [BASE1, BASE2], bi, fi;
+    for (fi = 0; fi < fields.length; fi++) {
+      for (bi = 0; bi < bases.length; bi++) {
+        (function (f, base) {
+          var found = sweep(list, function (v) { var o = {}; o[f] = v; return merge(base, o); }, RANGE[f][0], RANGE[f][1], f === "hern" ? 240 : 120);
+          found.forEach(function (p) { problems.push(f + ": " + p); });
+        })(fields[fi], bases[bi]);
+        await pause();
+      }
+    }
+    /* the herniation stages again, at rest and fully flexed, at another level */
+    [{ level: "L4-L5", side: "L", pain: 1, reach: 1, swell: 1, tear: 1, flex: 1, load: 1 },
+     { level: "L1-L2", side: "R", pain: 0.4, reach: 0.3, swell: 0.2, tear: 0.5, flex: -1, load: 0 }].forEach(function (base) {
+      sweep(list, function (v) { return merge(base, { hern: v }); }, 0, 4, 240).forEach(function (p) { problems.push("hern: " + p); });
+    });
+    must(!problems.length, problems.slice(0, 10).join("\n"));
+  });
+
+  test("Pose blends and the clock move the picture smoothly.", async function () {
+    var list = shapeList(), problems = [], i;
+    for (i = 0; i < POSES.length; i++) {
+      (function (from, to) {
+        sweep(list, function (v) { return merge(BASE1, { flex: 0.3, poseMix: { from: from, to: to, k: v } }); }, 0, 1, 60)
+          .forEach(function (p) { problems.push("poseMix " + from + " to " + to + ": " + p); });
+      })(POSES[i], POSES[(i + 1) % POSES.length]);
+      if (i % 3 === 2) { await pause(); }
+    }
+    [BASE1, BASE2, { level: "L4-L5", hern: 3, pain: 1, reach: 1, swell: 1, cells: 1, pose: "walk" }].forEach(function (base) {
+      sweep(list, function (v) { return merge(base, { t: v }); }, 0, 5, 300).forEach(function (p) { problems.push("t: " + p); });
+    });
+    must(!problems.length, problems.slice(0, 10).join("\n"));
+  });
+
+  test("A pose blend at 0 or 1 is the same as the plain pose.", function () {
+    draw(merge(BASE1, { pose: "sit", poseMix: null })); var a = snap();
+    draw(merge(BASE1, { pose: "stand", poseMix: { from: "sit", to: "lift", k: 0 } })); must(snap() === a, "poseMix with k = 0 differs from its starting pose.");
+    draw(merge(BASE1, { pose: "lift", poseMix: null })); a = snap();
+    draw(merge(BASE1, { pose: "stand", poseMix: { from: "sit", to: "lift", k: 1 } })); must(snap() === a, "poseMix with k = 1 differs from its final pose.");
+  });
+
+  test("With reduced motion the clock changes nothing, and without it the pain pulses.", function () {
+    var st = merge(BASE1, { reduced: true, t: 0 });
+    draw(st); var a = snap();
+    draw(merge(st, { t: 1.37 })); must(snap() === a, "With reduced set, the picture still changes with t.");
+    draw(merge(st, { t: 7.9 })); must(snap() === a, "With reduced set, the picture still changes with t.");
+    draw(merge(BASE1, { reduced: false, t: 0 })); a = snap();
+    draw(merge(BASE1, { reduced: false, t: 0.41 })); must(snap() !== a, "Without reduced, t should move the pain pulses.");
+    draw(merge(BASE1, { pain: 0, reach: 0, swell: 0, cells: 0, tool: "none", t: 0 })); a = snap();
+    draw(merge(BASE1, { pain: 0, reach: 0, swell: 0, cells: 0, tool: "none", t: 2.2 })); 
+    return snap() === a ? "" : "Note: the picture also moves with t when there is no pain.";
+  });
+
+  test("Each level and side has its own pain path, and reach makes it longer.", function () {
+    var seen = {}, li, si, key;
+    for (li = 0; li < 5; li++) {
+      for (si = 0; si < 2; si++) {
+        draw({ level: LEVELS[li], side: si ? "L" : "R", hern: 2, pain: 1, reach: 1, reduced: true });
+        key = svgs.map.innerHTML;
+        must(!seen[key], LEVELS[li] + (si ? " left" : " right") + " draws the same pain map as " + seen[key] + ".");
+        seen[key] = LEVELS[li] + (si ? " left" : " right");
+      }
+    }
+    draw({ hern: 2, pain: 1, reach: 0, reduced: true }); var a = svgs.map.innerHTML;
+    draw({ hern: 2, pain: 1, reach: 0.5, reduced: true }); var b = svgs.map.innerHTML;
+    draw({ hern: 2, pain: 1, reach: 1, reduced: true }); var c = svgs.map.innerHTML;
+    must(a !== b && b !== c, "The pain map does not change with reach.");
+    draw({ level: "L2-L3", hern: 2 }); a = svgs.side.innerHTML + svgs.axial.innerHTML;
+    draw({ level: "L4-L5", hern: 2 }); must(a !== svgs.side.innerHTML + svgs.axial.innerHTML, "The side view does not change with the level.");
+    draw({ side: "L", hern: 2 }); a = svgs.axial.innerHTML;
+    draw({ side: "R", hern: 2 }); must(a !== svgs.axial.innerHTML, "The view from above does not change with the side.");
+  });
+
+  test("Pain is shown with a texture as well as color.", function () {
+    draw({ hern: 2, pain: 1, reach: 1, reduced: true });
+    var patterns = svgs.map.querySelectorAll("pattern"), used = false;
+    must(patterns.length > 0, "The pain map defines no <pattern> for a texture.");
+    Array.prototype.forEach.call(svgs.map.querySelectorAll("*"), function (e) {
+      if (e.closest("defs")) { return; }
+      var v = (e.getAttribute("fill") || "") + " " + (e.getAttribute("stroke") || "") + " " + (e.getAttribute("style") || "");
+      Array.prototype.forEach.call(patterns, function (p) {
+        if (p.id && v.indexOf("#" + p.id) >= 0 && opacityOf(e) > 0.2) { used = true; }
+      });
+    });
+    must(used, "No visible shape on the pain map uses the texture when there is pain.");
+  });
+
+  test("mount() and draw() used no timers, clock, random numbers or network.", function () {
+    must(!(Guard.random + Guard.clock + Guard.timers + Guard.network),
+      "The scene called: " + Guard.notes.join(", ") + ". Random " + Guard.random + ", clock " + Guard.clock +
+      ", timers " + Guard.timers + ", network " + Guard.network + ".");
+  });
+
+  test("The page loaded nothing from another site.", function () {
+    if (!window.performance || !performance.getEntriesByType) { return new Skip("This browser does not list loaded files."); }
+    var bad = performance.getEntriesByType("resource").map(function (e) { return e.name; }).filter(function (n) {
+      try { var u = new URL(n, location.href); return u.protocol !== "file:" && u.origin !== location.origin; } catch (err) { return true; }
+    });
+    must(!bad.length, "Loaded from outside: " + bad.join(", "));
+  });
+
+  test("scene.js is smaller than 400 KB.", async function () {
+    var res;
+    try { Guard.on = false; res = await fetch("../scene.js", { cache: "no-store" }); } catch (err) { return new Skip("The file size cannot be read when this page is opened from disk."); }
+    if (!res.ok) { return new Skip("scene.js could not be read again to measure it."); }
+    var size = (await res.blob()).size;
+    must(size < 400 * 1024, "scene.js is " + Math.round(size / 1024) + " KB.");
+    return Math.round(size / 1024) + " KB.";
+  });
+
+  /* ---------- the data and the patient text ---------- */
+
+  test("levels.js lists the five levels with a root, a pain path, a weakness and a reflex.", function () {
+    var L = window.PinchedLevels;
+    must(Array.isArray(L) && L.length === 5, "window.PinchedLevels must list five levels.");
+    var roots = ["L2", "L3", "L4", "L5", "S1"];
+    L.forEach(function (lv, i) {
+      must(lv.id === LEVELS[i], "Level " + (i + 1) + " should be " + LEVELS[i] + ".");
+      must(lv.root === roots[i], lv.id + " should name the " + roots[i] + " root.");
+      ["path", "weakness", "reflex"].forEach(function (k) { must(typeof lv[k] === "string" && lv[k].length > 3, lv.id + " needs " + k + "."); });
+    });
+  });
+
+  test("Each story step is well formed, and every value stays in range.", function () {
+    var stories = window.PinchedStories;
+    must(Array.isArray(stories), "window.PinchedStories must be a list.");
+    if (!stories.length) { return new Skip("The stories have not been written yet."); }
+    must(stories.length === 8, "There should be eight stories, and there are " + stories.length + ".");
+    stories.forEach(function (st, si) {
+      must(typeof st.title === "string" && st.title, "Story " + (si + 1) + " needs a title.");
+      must(Array.isArray(st.steps) && st.steps.length > 0, "Story " + (si + 1) + " needs steps.");
+      st.steps.forEach(function (step, i) {
+        var where = "Story " + (si + 1) + " step " + (i + 1);
+        must(typeof step.caption === "string" && step.caption.length > 10, where + " needs a caption.");
+        must(step.dur > 0, where + " needs a duration.");
+        if (step.pose) { must(POSES.indexOf(step.pose) >= 0, where + " has an unknown pose."); }
+        if (step.cycle && step.cycle.pose) { must(POSES.indexOf(step.cycle.pose) >= 0, where + " has an unknown pose in its cycle."); }
+        if (step.tool) { must(["none", "injection", "surgery"].indexOf(step.tool) >= 0, where + " has an unknown tool."); }
+        var f;
+        for (f in (step.to || {})) {
+          must(RANGE[f], where + " sets an unknown field: " + f + ".");
+          must(step.to[f] >= RANGE[f][0] && step.to[f] <= RANGE[f][1], where + " sets " + f + " out of range.");
+        }
+        var sentences = step.caption.split(/(?<=[.!?])\s+/).length;
+        must(sentences <= 2, where + " has a caption of " + sentences + " sentences. The limit is two.");
+      });
+    });
+  });
+
+  test("Stories have no jumps within a step or between steps.", function () {
+    var stories = window.PinchedStories || [];
+    if (!stories.length) { return new Skip("The stories have not been written yet."); }
+    var bad = [];
+    stories.forEach(function (st, si) {
+      var total = Core.storyDuration(st), prev = null, t, f, cur, toolChange;
+      for (t = 0; t <= total; t += 1 / 60) {
+        cur = Core.evalStory(st, t, false);
+        if (prev) {
+          for (f in RANGE) {
+            if (cur[f] === undefined) { continue; }
+            if (Math.abs(cur[f] - prev[f]) > 0.05 * (RANGE[f][1] - RANGE[f][0])) {
+              bad.push("Story " + (si + 1) + ": " + f + " jumps at " + t.toFixed(2) + " s.");
+            }
+          }
+          /* a tool is out of the picture at toolK 0 and at toolK 1, so it may change only there */
+          if (cur.tool !== prev.tool && Math.min(cur.toolK, 1 - cur.toolK) > 0.02) {
+            bad.push("Story " + (si + 1) + ": the tool changes at " + t.toFixed(2) + " s while it is showing.");
+          }
+          var pa = prev.poseMix ? (prev.poseMix.k < 0.02 ? prev.poseMix.from : prev.poseMix.k > 0.98 ? prev.poseMix.to : null) : prev.pose;
+          var pb = cur.poseMix ? (cur.poseMix.k < 0.02 ? cur.poseMix.from : cur.poseMix.k > 0.98 ? cur.poseMix.to : null) : cur.pose;
+          if (pa && pb && pa !== pb) { bad.push("Story " + (si + 1) + ": the pose jumps from " + pa + " to " + pb + " at " + t.toFixed(2) + " s."); }
+        }
+        prev = cur;
+      }
+    });
+    must(!bad.length, bad.slice(0, 8).join("\n"));
+  });
+
+  test("Every story draws at every level and side, from start to finish.", async function () {
+    var stories = window.PinchedStories || [];
+    if (!stories.length) { return new Skip("The stories have not been written yet."); }
+    var n = 0, si, li, side, t, total;
+    for (si = 0; si < stories.length; si++) {
+      total = Core.storyDuration(stories[si]);
+      for (li = 0; li < 5; li++) {
+        for (side = 0; side < 2; side++) {
+          for (t = 0; t <= total; t += 0.5) {
+            draw(merge(Core.evalStory(stories[si], t, false), { level: LEVELS[li], side: side ? "L" : "R", t: t }));
+            draw(merge(Core.evalStory(stories[si], t, true), { level: LEVELS[li], side: side ? "L" : "R", t: 0, reduced: true }));
+            n += 2;
+          }
+        }
+      }
+      await pause();
+    }
+    return n + " frames were drawn.";
+  });
+
+  test("The Explore pattern is smooth, stays in range, and never changes the herniation.", function () {
+    var h, f, l, e, prev, bad = [];
+    for (h = 0; h <= 4; h += 0.5) {
+      for (l = 0; l <= 1; l += 0.25) {
+        prev = null;
+        for (f = -1; f <= 1.0001; f += 0.02) {
+          e = Core.explore(h, f, l);
+          ["tear", "swell", "pain", "reach"].forEach(function (k) {
+            if (!(e[k] >= 0 && e[k] <= 1)) { bad.push(k + " is out of range at hern " + h + ", flex " + f.toFixed(2) + ", load " + l); }
+            if (prev && Math.abs(e[k] - prev[k]) > 0.05) { bad.push(k + " jumps at flex " + f.toFixed(2)); }
+          });
+          if (prev && e.reach < prev.reach - 1e-9) { bad.push("reach falls as the spine bends forward at hern " + h); }
+          if (e.hern !== undefined) { bad.push("explore() must not return hern."); }
+          prev = e;
+        }
+      }
+    }
+    e = Core.explore(0, 1, 1);
+    must(e.pain === 0 && e.reach === 0 && e.swell === 0, "A healthy disc should show no pain at any posture.");
+    must(Core.explore(2, 0.5, 1).reach > Core.explore(2, 0.5, 0).reach, "Load should raise reach.");
+    must(Core.explore(3, -1, 0.3).reach < Core.explore(3, 0, 0.3).reach, "Extension should lower reach.");
+    must(!bad.length, bad.slice(0, 6).join("\n"));
+  });
+
+  function allDataText() {
+    var list = [];
+    (window.PinchedStories || []).forEach(function (st, si) {
+      list.push({ where: "Story " + (si + 1) + " title", text: st.title, sentence: false });
+      st.steps.forEach(function (step, i) {
+        (window.PinchedLevels || [null]).forEach(function (lv) {
+          var txt = Core.fillCaption(step.caption, lv);
+          if (/[{}]/.test(txt)) { list.push({ where: "Story " + (si + 1) + " step " + (i + 1), text: "An unknown {name} is left in: " + txt + " \u2014", sentence: false }); }
+          list.push({ where: "Story " + (si + 1) + " step " + (i + 1), text: txt, sentence: true });
+        });
+      });
+    });
+    (window.PinchedLevels || []).forEach(function (lv) {
+      list.push({ where: lv.id + " path", text: lv.path, sentence: false });
+      list.push({ where: lv.id + " weakness", text: lv.weakness, sentence: true });
+      list.push({ where: lv.id + " reflex", text: lv.reflex, sentence: true });
+    });
+    return list;
+  }
+  function textCheck(list) {
+    var bad = [];
+    list.forEach(function (item) {
+      if (item.sentence) { Core.textProblems(item.text).forEach(function (p) { bad.push(item.where + ": " + p); }); }
+      else if (/\u2014|\u2015/.test(item.text)) { bad.push(item.where + ": it contains an em dash."); }
+    });
+    return bad;
+  }
+
+  test("The text in stories.js and levels.js has no em dash, uses complete sentences, and starts no sentence with And.", function () {
+    must(Core.textProblems("This is fine. And this is not.").length === 1, "The text checker missed a sentence that begins with And.");
+    must(Core.textProblems("This has a dash \u2014 here.").length === 1, "The text checker missed an em dash.");
+    must(Core.textProblems("The knee reflex may be reduced. It is not always so.").length === 0, "The text checker rejected good text.");
+    var list = allDataText(), bad = textCheck(list);
+    must(!bad.length, bad.slice(0, 8).join("\n"));
+    return list.length + " pieces of text were read.";
+  });
+
+  test("The text in index.html follows the same rules.", async function () {
+    var res, html;
+    try { res = await fetch("../index.html", { cache: "no-store" }); html = await res.text(); }
+    catch (err) { return new Skip("index.html cannot be read when this page is opened from disk."); }
+    if (!res.ok) { return new Skip("index.html could not be read."); }
+    var doc = new DOMParser().parseFromString(html, "text/html"), list = [];
+    Array.prototype.forEach.call(doc.querySelectorAll("script,style"), function (e) { e.remove(); });
+    Array.prototype.forEach.call(doc.querySelectorAll("p,li"), function (e) {
+      if (e.querySelector("p,li,ul,ol") || e.hasAttribute("data-not-prose")) { return; }
+      var txt = e.textContent.replace(/\s+/g, " ").trim();
+      if (txt) { list.push({ where: "index.html", text: txt, sentence: true }); }
+    });
+    list.push({ where: "index.html, all text", text: doc.body.textContent, sentence: false });
+    var bad = textCheck(list);
+    must(!bad.length, bad.slice(0, 8).join("\n"));
+    return list.length + " pieces of text were read.";
+  });
+
+  /* ---------- run ---------- */
+
+  (async function () {
+    var passed = 0, failed = 0, skipped = 0, i, r, errors = [];
+    window.addEventListener("error", function (e) { errors.push(e.message); });
+    for (i = 0; i < tests.length; i++) {
+      try {
+        r = await tests[i].fn();
+        if (r instanceof Skip) { skipped++; report("skip", tests[i].name, r.why); }
+        else { passed++; report("pass", tests[i].name, typeof r === "string" ? r : ""); }
+      } catch (err) {
+        failed++; report("fail", tests[i].name, String(err && err.message || err));
+      }
+      Guard.on = false;
+      await pause();
+    }
+    if (errors.length) { failed++; report("fail", "The page ran without script errors.", errors.join("\n")); }
+    try { Scene.draw({ hern: 2.5, tear: 0.8, swell: 0.6, pain: 0.7, reach: 0.7 }); } catch (err) { /* already reported */ }
+    var s = document.getElementById("summary");
+    s.className = failed ? "fail" : "pass";
+    s.textContent = failed
+      ? failed + " of " + tests.length + " checks failed."
+      : "All checks passed. " + passed + " passed and " + skipped + " were skipped.";
+    document.title = (failed ? "FAIL" : "PASS") + " | Pinched contract checks";
+    window.PinchedCheck = { done: true, passed: passed, failed: failed, skipped: skipped, results: results };
+  })();
+})();
+</script>
+</body>
+</html>

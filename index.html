@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pinched | Back and leg pain explained</title>
+<meta name="description" content="Pinched is an animated, plain-language guide to a herniated disc in the lower back: how a disc herniates, why the pain travels down the leg, and how it heals. Created by Cardone Medical Consulting.">
+<meta name="theme-color" content="#145C60">
+<link rel="icon" href="favicon.ico?v=1" sizes="any">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:title" content="Pinched | Back and leg pain explained">
+<meta property="og:description" content="Watch how a disc in the lower back herniates, why the leg hurts, and how the body heals.">
+<link rel="preload" href="brand/fonts/nunito-bold.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:Nunito;src:url("brand/fonts/nunito-bold.ttf") format("truetype");font-style:normal;font-weight:700;font-display:swap}
+:root{
+  --teal:#145C60; --teal-dark:#0e4548; --teal-ink:#0c3436; --sea:#A7CEC7; --sea-light:#d7e9e5; --ivory:#F5F3EC; --card:#ffffff;
+  --ink:#1f2b2b; --muted:#5f6b6a; --line:#dfe3dd; --red:#c8402f; --red-soft:#f6d9d3;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55;font-size:16px;overflow-x:hidden}
+h1,h2,h3{font-family:Nunito,"Segoe UI",sans-serif}
+a{color:var(--teal)}
+button,input,select{font:inherit}
+:focus-visible{outline:3px solid #0a7f86;outline-offset:2px;border-radius:6px}
+header.top :focus-visible,footer :focus-visible{outline-color:#fff}
+
+header.top{background:var(--teal);color:#fff;padding:8px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:20;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+header.top .mark{width:44px;height:44px;flex:0 0 auto}
+header.top .title{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+header.top .title h1{margin:0;font-size:1.6rem;letter-spacing:-.5px;font-weight:700;color:var(--ivory)}
+header.top .title span{font-size:.64rem;color:var(--sea);letter-spacing:1.4px;text-transform:uppercase}
+.helpbtn{margin-left:auto;flex:0 0 auto;border:2px solid #fff;background:var(--red);color:#fff;font-weight:700;border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer;font-size:.95rem;touch-action:manipulation}
+.helpbtn:hover{background:#a93323}
+@media(max-width:359px){header.top .mark{display:none}}
+@media(min-width:480px){header.top{padding:10px 16px;gap:12px}header.top .mark{width:48px;height:48px}header.top .title h1{font-size:1.85rem}header.top .title span{font-size:.74rem;letter-spacing:2px}}
+
+main{max-width:600px;margin:0 auto;padding:0 12px 40px}
+@media(min-width:900px){main{max-width:980px}}
+@media(min-width:1180px){main{max-width:1240px}.demo{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.demo .sidecol{position:sticky;top:76px}}
+@media(min-width:900px) and (max-width:1179px){.demo .sidecol{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.04);margin:12px 0;overflow:hidden}
+.card h2{margin:0;font-size:.74rem;color:var(--teal);font-weight:700;letter-spacing:1.3px;text-transform:uppercase}
+.pad{padding:10px 12px}
+
+.seg.viewtabs{display:flex;margin:10px 12px 0}
+.seg.viewtabs button{flex:1 1 0;padding:8px 4px}
+@media(min-width:900px){.seg.viewtabs{display:none}}
+.views{display:grid;grid-template-columns:minmax(0,1fr) 22%;gap:6px;padding:8px 8px 0;align-items:center;background:radial-gradient(ellipse at 50% 45%,#fff 25%,#f6f8f6 100%)}
+.view{margin:0;min-width:0}
+.view figcaption{font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:1.1px;text-align:center;padding:2px 0}
+.view svg{display:block;width:100%;height:auto;max-height:58vh;margin:0 auto}
+.views[data-view="side"] #fig-axial,.views[data-view="axial"] #fig-side{display:none}
+.views[data-view="map"]{grid-template-columns:1fr}
+.views[data-view="map"] #fig-side,.views[data-view="map"] #fig-axial{display:none}
+.views[data-view="map"] #fig-map svg{max-width:250px}
+@media(min-width:900px){
+  .views,.views[data-view="map"]{grid-template-columns:40fr 40fr 22fr;gap:8px;padding:10px 10px 0;align-items:start}
+  .views .view{display:block!important}
+  .views[data-view="map"] #fig-map svg{max-width:none}
+  .view svg{max-height:none}
+}
+
+.caption{padding:8px 14px 4px;border-top:1px solid var(--line);margin-top:8px;min-height:7.2em}
+.caption .steplbl{margin:0 0 2px;font-size:.74rem;color:var(--teal);font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.caption #caption{margin:0;font-size:1.06rem;line-height:1.45}
+@media(min-width:900px){.caption{min-height:5.6em}.caption #caption{font-size:1.15rem}}
+
+.transport{padding:4px 12px 0}
+.ticks{display:flex;gap:3px;height:6px;margin:6px 2px 0}
+.ticks span{background:var(--line);border-radius:3px;min-width:4px}
+.ticks span.done{background:var(--sea)}
+.ticks span.on{background:var(--teal)}
+#scrub{width:100%;margin:0;height:34px;accent-color:var(--teal);touch-action:pan-y}
+.controls{display:flex;align-items:center;gap:8px;padding:6px 12px 12px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink);font-size:.95rem;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;touch-action:manipulation}
+.btn:hover{border-color:var(--teal)}
+.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600;min-width:104px}
+.btn.primary svg{width:14px;height:14px;fill:currentColor}
+.btn.step{min-width:44px;padding:8px 12px;color:var(--teal);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:8px 12px;cursor:pointer;color:var(--ink);min-height:44px;font-size:.9rem;touch-action:manipulation}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--sea);color:var(--teal-ink);font-weight:700}
+.seg button:disabled{color:#9aa3a1;cursor:default}
+.seg button:focus-visible{outline-offset:-3px}
+.ctl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ctl .lbl{font-size:.8rem;color:var(--muted)}
+.spacer{flex:1 1 auto}
+
+.seg.mode{display:flex;margin:12px}
+.mode button{flex:1 1 0;font-size:1rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink);font-size:.95rem;min-height:44px;touch-action:manipulation}
+.chip:hover{border-color:var(--teal)}
+.chip[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}
+.storygrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 12px}
+.chip.story{border-radius:12px;text-align:left;line-height:1.25;padding:8px 10px;display:flex;gap:8px;align-items:center}
+.chip.story b{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--sea-light);color:var(--teal-ink);display:inline-flex;align-items:center;justify-content:center;font-size:.85rem}
+.chip.story[aria-pressed="true"] b{background:#fff}
+.hint{margin:0;padding:0 12px 10px;color:var(--muted);font-size:.86rem}
+
+.field{padding:2px 12px 8px}
+.field label{display:block;font-weight:600;font-size:.95rem}
+.field input[type=range]{width:100%;height:40px;margin:0;accent-color:var(--teal);touch-action:pan-y}
+.field .ends{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-top:-6px}
+.group{padding:2px 12px 12px}
+.group h3{margin:4px 0 6px;font-size:.95rem;font-weight:600;font-family:inherit}
+.typical{margin:0 12px 8px;padding:6px 10px;border-radius:8px;background:var(--sea-light);color:var(--teal-ink);font-size:.88rem}
+
+.levelrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px 4px}
+.levelsum{margin:0;padding:6px 12px 2px;font-size:.95rem}
+.levelnote{margin:0;padding:2px 12px 12px;font-size:.86rem;color:var(--muted)}
+
+.edu{margin-top:22px;max-width:760px}
+.edu h2.sect{font-size:1.5rem;margin:22px 0 6px;color:var(--teal-ink)}
+.edu p{margin:.5rem 0}
+.edu ul,.edu ol{margin:.5rem 0;padding-left:1.3em}
+.edu li{margin:.3rem 0}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+details.rcard{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:10px 0;scroll-margin-top:76px}
+details.rcard summary{cursor:pointer;list-style:none;padding:14px 16px;font-family:Nunito,"Segoe UI",sans-serif;font-size:1.12rem;font-weight:700;display:flex;align-items:center;gap:10px;min-height:44px}
+details.rcard summary::-webkit-details-marker{display:none}
+details.rcard summary::after{content:"+";margin-left:auto;color:var(--teal);font-size:1.4rem;line-height:1}
+details.rcard[open] summary::after{content:"\2212"}
+details.rcard summary:focus-visible{outline-offset:-3px;border-radius:14px}
+details.rcard .body{padding:0 16px 16px}
+details.rcard h3{margin:14px 0 4px;color:var(--teal);font-family:Nunito,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1px;font-size:.76rem}
+details.rcard .showbtn{margin-top:12px;border-color:var(--teal);color:var(--teal);font-weight:600}
+.callout{background:var(--sea-light);border-left:4px solid var(--teal);padding:10px 12px;border-radius:8px;margin:10px 0}
+.warn{background:var(--red-soft);border-left:4px solid var(--red);padding:10px 12px;border-radius:8px;margin:10px 0}
+.warn .btn{border-color:var(--red);color:#8e2417;font-weight:600;margin-top:6px}
+.sources{font-size:.92rem}
+.sources li{margin:.45rem 0;overflow-wrap:anywhere}
+
+dialog.help{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.help::backdrop{background:rgba(12,52,54,.6)}
+dialog.help .head{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+dialog.help .head h2{margin:0;font-size:1.3rem;flex:1 1 auto}
+dialog.help .head button{border:2px solid #fff;background:transparent;color:#fff;border-radius:999px;min-height:44px;min-width:44px;padding:6px 14px;font-weight:700;cursor:pointer}
+dialog.help .head :focus-visible{outline-color:#fff}
+dialog.help .body{padding:6px 16px 16px;overflow:auto}
+dialog.help h3{margin:14px 0 4px;font-size:1.05rem;color:var(--teal-ink)}
+dialog.help h3.er{color:#8e2417}
+dialog.help ul{margin:6px 0;padding-left:1.2em}
+dialog.help li{margin:6px 0}
+dialog.help .warn{background:var(--red-soft);border-left:4px solid var(--red);padding:2px 12px 6px;border-radius:8px;margin:10px 0}
+dialog.help .soon{background:var(--sea-light);border-left:4px solid var(--teal);padding:2px 12px 6px;border-radius:8px;margin:10px 0}
+
+footer{background:var(--teal);color:#e6efed;padding:24px 16px 34px;margin-top:30px;font-size:.85rem}
+footer .inner{max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+footer .lockup{width:250px;height:auto}
+footer p{margin:0}
+footer a{color:var(--sea)}
+footer .ver{color:var(--sea);font-size:.78rem}
+@media(min-width:900px){footer .inner{max-width:956px}}
+@media(min-width:1180px){footer .inner{max-width:1216px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <img class="mark" src="brand/pinched-symbol-ivory.svg" alt="" width="44" height="44">
+  <div class="title"><h1>Pinched</h1><span>Back and leg pain explained</span></div>
+  <button type="button" class="helpbtn" id="helpbtn" aria-haspopup="dialog">Get help now</button>
+</header>
+
+<main>
+<div class="demo">
+<div class="stagecol">
+<section class="card" id="stagecard" aria-label="Animation of the lower spine">
+  <div class="seg viewtabs" role="group" aria-label="Choose a view">
+    <button type="button" data-view="side" id="tab-side" aria-pressed="true">Side view</button>
+    <button type="button" data-view="axial" id="tab-axial" aria-pressed="false">From above</button>
+    <button type="button" data-view="map" id="tab-map" aria-pressed="false">Pain map</button>
+  </div>
+  <div class="views" id="views" data-view="side">
+    <figure class="view" id="fig-side"><figcaption>Side view</figcaption>
+      <svg id="side" role="img" aria-label="Side view of the lower spine, cut down the middle, with the front of the body on the left. A small figure shows the posture."></svg></figure>
+    <figure class="view" id="fig-axial"><figcaption>View from above</figcaption>
+      <svg id="axial" role="img" aria-label="View of one disc from above, with the front of the body at the top and the patient's right on the right."></svg></figure>
+    <figure class="view" id="fig-map"><figcaption>Pain map</figcaption>
+      <svg id="map" role="img" aria-label="Pain map of the legs, seen from the front and from the back. The painful area is red and dotted."></svg></figure>
+  </div>
+  <div class="caption">
+    <p class="steplbl" id="steplbl"></p>
+    <p id="caption" aria-live="polite"></p>
+  </div>
+  <div class="transport" id="transport">
+    <div class="ticks" id="ticks" aria-hidden="true"></div>
+    <input type="range" id="scrub" min="0" max="1" step="0.01" value="0" aria-label="Place in the story">
+  </div>
+  <div class="controls">
+    <button type="button" class="btn step" id="prevstep" aria-label="Previous step">&#9664; Step</button>
+    <button type="button" class="btn primary" id="playbtn" aria-pressed="false"><svg viewBox="0 0 10 10" id="playicon" aria-hidden="true"><path d="M2 1l7 4-7 4z"/></svg><span id="playtxt">Play</span></button>
+    <button type="button" class="btn step" id="nextstep" aria-label="Next step">Step &#9654;</button>
+    <span class="spacer"></span>
+    <span class="ctl"><span class="lbl" id="speedlbl">Speed</span>
+      <span class="seg" role="group" aria-labelledby="speedlbl">
+        <button type="button" data-speed="1" id="speed-1" aria-pressed="true">Real time</button>
+        <button type="button" data-speed="0.5" id="speed-2" aria-pressed="false" aria-label="Half speed">&#189;</button>
+        <button type="button" data-speed="0.25" id="speed-4" aria-pressed="false" aria-label="Quarter speed">&#188;</button>
+      </span></span>
+    <span class="ctl"><span class="lbl" id="labelslbl">Labels</span>
+      <span class="seg" role="group" aria-labelledby="labelslbl">
+        <button type="button" data-labels="full" id="labels-full" aria-pressed="true">All</button>
+        <button type="button" data-labels="few" id="labels-few" aria-pressed="false">Few</button>
+        <button type="button" data-labels="none" id="labels-none" aria-pressed="false">Off</button>
+      </span></span>
+  </div>
+</section>
+</div>
+
+<div class="sidecol">
+<section class="card" id="modecard" aria-label="Stories and Explore">
+  <div class="seg mode" role="group" aria-label="Choose a mode">
+    <button type="button" data-mode="story" id="mode-story" aria-pressed="true">Stories</button>
+    <button type="button" data-mode="explore" id="mode-explore" aria-pressed="false">Explore</button>
+  </div>
+  <div id="storypanel">
+    <p class="hint">Choose a story. Each one plays in short steps.</p>
+    <div class="storygrid" id="storybtns"></div>
+  </div>
+  <div id="explorepanel" hidden>
+    <p class="typical">This shows a typical pattern. Patients differ.</p>
+    <div class="field">
+      <label for="f-flex">Posture</label>
+      <input type="range" id="f-flex" min="-1" max="1" step="0.01" value="0">
+      <div class="ends" aria-hidden="true"><span>Arch back</span><span>Bend forward</span></div>
+    </div>
+    <div class="field">
+      <label for="f-load">Load</label>
+      <input type="range" id="f-load" min="0" max="1" step="0.01" value="0.35">
+      <div class="ends" aria-hidden="true"><span>Light</span><span>Heavy</span></div>
+    </div>
+    <div class="group" role="group" aria-labelledby="stagelbl">
+      <h3 id="stagelbl">Stage of the herniation</h3>
+      <div class="chips" id="stagebtns"></div>
+    </div>
+    <div class="group" role="group" aria-labelledby="quicklbl">
+      <h3 id="quicklbl">Try a position</h3>
+      <div class="chips">
+        <button type="button" class="chip" data-quick="stand" id="quick-stand" aria-pressed="false">Standing</button>
+        <button type="button" class="chip" data-quick="sit" id="quick-sit" aria-pressed="false">Sitting</button>
+        <button type="button" class="chip" data-quick="lift" id="quick-lift" aria-pressed="false">Lifting</button>
+        <button type="button" class="chip" data-quick="lie" id="quick-lie" aria-pressed="false">Lying flat</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="levelcard" aria-labelledby="levelh">
+  <div class="pad"><h2 id="levelh">Which disc</h2></div>
+  <div class="levelrow chips" id="levelchips" role="group" aria-labelledby="levelh"></div>
+  <div class="levelrow">
+    <span class="seg" role="group" aria-label="Which leg">
+      <button type="button" data-side="L" id="side-L" aria-pressed="false">Left leg</button>
+      <button type="button" data-side="R" id="side-R" aria-pressed="true">Right leg</button>
+    </span>
+    <span class="ctl"><span class="lbl" id="sidenote"></span></span>
+  </div>
+  <p class="levelsum" id="levelsum"></p>
+  <p class="levelnote">Most herniations occur at L4-L5 and L5-S1. Real pain maps overlap, so your pain may not match the picture exactly.</p>
+</section>
+</div>
+</div>
+
+<section class="edu" id="learn" aria-label="Patient education">
+  <h2 class="sect">Your lower back in plain words</h2>
+  <div class="intro">
+    <p>Your lower back has five bones called the <strong>lumbar vertebrae</strong>. They are named L1 to L5, and they sit on a bone called the sacrum. A <strong>disc</strong> sits between each pair of bones. Each disc is named for the bones above and below it, such as L4-L5.</p>
+    <p>The spinal cord ends near the top of the lower back. Below that point, the nerves run down as separate strands inside a sleeve called the <strong>nerve sac</strong>. At each level, a pair of <strong>nerve roots</strong> leaves the spine and travels toward the legs.</p>
+    <div class="callout"><strong>The key idea:</strong> a disc can push out of place and irritate a nerve root. The problem is in the back, but the pain is often felt in the leg.</div>
+  </div>
+
+  <div class="warn">
+    <strong>Know the warning signs.</strong> Some signs mean that back or leg pain needs care quickly. The Get help now button lists them.
+    <div><button type="button" class="btn" data-show="help" id="show-help">Show the warning signs</button></div>
+  </div>
+
+  <h2 class="sect">The disc and the nerve</h2>
+
+  <details class="rcard" id="edu-healthy">
+    <summary>A healthy disc</summary>
+    <div class="body">
+      <p>A disc has a tough wall made of rings and a soft center. It works as a cushion between the bones, and it moves and carries your weight all day.</p>
+      <p>Bending is normal. When you bend forward, the soft center shifts back a little. When you arch back, it shifts forward a little.</p>
+      <button type="button" class="btn showbtn" data-show="story-1" id="show-1">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-herniates">
+    <summary>How a disc herniates</summary>
+    <div class="body">
+      <p>A disc herniates when its soft center pushes out through its wall. In this app, the center pushes backward and to one side, where it can meet a nerve root.</p>
+      <p>Small tears can form in the wall. They start on the inside and grow outward. Repeated bending under load can contribute, along with age, heredity and smoking. Often no single event is to blame.</p>
+      <h3>The four stages</h3>
+      <ul>
+        <li>In a <strong>bulge</strong>, the edge of the disc widens, and the wall stays whole.</li>
+        <li>In a <strong>protrusion</strong>, the center pushes out in one spot. The base is wider than the part that sticks out, and the outer wall still holds.</li>
+        <li>In an <strong>extrusion</strong>, the center breaks through the wall. The part outside is wider than its neck.</li>
+        <li>In a <strong>sequestration</strong>, a piece separates and sits apart from the disc.</li>
+      </ul>
+      <div class="callout">Bending is a normal part of life.</div>
+      <button type="button" class="btn showbtn" data-show="story-2" id="show-2">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-leg">
+    <summary>Why the leg hurts</summary>
+    <div class="body">
+      <p>A herniated disc can hurt the nerve root in two ways at the same time.</p>
+      <ul>
+        <li>The first is <strong>contact</strong>. The disc presses on the nerve root.</li>
+        <li>The second is <strong>chemical irritation</strong>. The soft center irritates the nerve root, and the root becomes swollen and sore.</li>
+      </ul>
+      <p>An irritated nerve sends pain along its path. That is why a problem in the back can hurt in the buttock, the thigh, the calf or the foot. Leg pain from an irritated nerve root in the lower back is often called sciatica.</p>
+      <button type="button" class="btn showbtn" data-show="story-3" id="show-3">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-levels">
+    <summary>Which disc and which leg</summary>
+    <div class="body">
+      <p>Each disc sits next to a different nerve root, so each level has its own pain path. The herniation is usually on one side, and the pain is felt in the leg on that side.</p>
+      <div id="leveltext"></div>
+      <p>Most herniations occur at L4-L5 and L5-S1. Real pain maps overlap, so your pain may not match the picture exactly.</p>
+      <button type="button" class="btn showbtn" data-show="explore-2" id="show-levels">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-scan">
+    <summary>Do I need a scan?</summary>
+    <div class="body">
+      <p>Bulging discs are common in people who have no pain. In studies of people without pain, about 30% of people aged 20 had a bulging disc, and the share rose to 84% at age 80.</p>
+      <p>For this reason, many people with back pain do not need a scan right away. Your clinician can tell you whether a scan would help you.</p>
+      <button type="button" class="btn showbtn" data-show="explore-1" id="show-scan">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <h2 class="sect">Getting better</h2>
+
+  <details class="rcard" id="edu-mckenzie">
+    <summary>McKenzie exercises</summary>
+    <div class="body">
+      <p>McKenzie exercises bend the spine backward in gentle stages.</p>
+      <ol>
+        <li>You lie face down.</li>
+        <li>You prop yourself up on your elbows, and your hips stay on the floor.</li>
+        <li>You press up with your arms while your hips stay down.</li>
+        <li>You stand, place your hands on your hips and lean back.</li>
+      </ol>
+      <h3>Watch where the pain goes</h3>
+      <p>Pain that leaves the leg and gathers in the back is called <strong>centralization</strong>. It is a good sign, even if the back feels sorer for a while.</p>
+      <div class="warn">If the pain moves farther down the leg, stop and call your clinician.</div>
+      <h3>How this is thought to work</h3>
+      <p>Bending backward may ease the pressure and irritation on the nerve root. The exercise does not push the herniation back in.</p>
+      <p>Some people do better with other directions of movement. A physical therapist can find the right one for you.</p>
+      <button type="button" class="btn showbtn" data-show="story-4" id="show-4">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-calming">
+    <summary>Calming the nerve</summary>
+    <div class="body">
+      <p>A swollen nerve root can settle with time. These treatments may help it calm down.</p>
+      <ul>
+        <li>You can change your activities for a while.</li>
+        <li>You can use heat on the low back.</li>
+        <li>You can take anti-inflammatory medicine.</li>
+        <li>Your clinician may prescribe steroid pills.</li>
+        <li>Your clinician may offer an epidural injection, which places steroid medicine beside the nerve root.</li>
+      </ul>
+      <p>The relief from these treatments is modest, and it is mostly short term. They calm the nerve, but they do not change the disc.</p>
+      <div class="callout">Ask which medicines are safe for you. Ask first if you have kidney disease or stomach ulcers, if you take blood thinners, or if you are pregnant.</div>
+      <button type="button" class="btn showbtn" data-show="story-5" id="show-5">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-heals">
+    <summary>How it heals</summary>
+    <div class="body">
+      <p>The body can clear a herniation without help. Immune cells gather around the herniated piece and break it down over months.</p>
+      <p>In pooled studies, about 7 in 10 herniations got smaller without surgery, mostly within 6 months. Pieces that had broken through the wall, or had broken free, shrank more often than contained bulges.</p>
+      <button type="button" class="btn showbtn" data-show="story-6" id="show-6">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-moving">
+    <summary>Moving again</summary>
+    <div class="body">
+      <p>Movement helps recovery. Walking is a good way to begin, and short rests are fine when you need them. Long bed rest does not help.</p>
+      <p>To lift, you can hinge at the hips and keep your back straight. The animation shows a hip hinge beside a rounded lift.</p>
+      <button type="button" class="btn showbtn" data-show="story-7" id="show-7">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <details class="rcard" id="edu-surgery">
+    <summary>When surgery helps</summary>
+    <div class="body">
+      <p>Surgery is considered in three situations.</p>
+      <ul>
+        <li>The first is weakness that is getting worse.</li>
+        <li>The second is cauda equina syndrome, which is an emergency.</li>
+        <li>The third is leg pain that has not settled after weeks of care.</li>
+      </ul>
+      <p>In the operation, the surgeon removes the piece of disc that is pressing on the nerve root.</p>
+      <button type="button" class="btn showbtn" data-show="story-8" id="show-8">Show this in the animation &#8593;</button>
+    </div>
+  </details>
+
+  <h2 class="sect">Sources</h2>
+  <div class="intro sources">
+    <p>These studies support the numbers and the main claims on this page.</p>
+    <ul>
+      <li data-not-prose>Callaghan and McGill, 2001. Disc herniation in pig neck segments under repeated bending. <a href="https://doi.org/10.1016/s0268-0033(00)00063-2" rel="noopener">doi.org/10.1016/s0268-0033(00)00063-2</a></li>
+      <li data-not-prose>May and colleagues, 2018. Centralization and prognosis. <a href="https://doi.org/10.1016/j.msksp.2018.09.006" rel="noopener">doi.org/10.1016/j.msksp.2018.09.006</a></li>
+      <li data-not-prose>Cochrane review, 2023. The McKenzie method for recent nonspecific low back pain. <a href="https://doi.org/10.1002/14651858.CD009711.pub2" rel="noopener">doi.org/10.1002/14651858.CD009711.pub2</a></li>
+      <li data-not-prose>Cochrane review, 2016. Anti-inflammatory medicines for sciatica. <a href="https://doi.org/10.1002/14651858.CD012382" rel="noopener">doi.org/10.1002/14651858.CD012382</a></li>
+      <li data-not-prose>Cochrane review, 2022. Steroids by mouth or by injection into a muscle or a vein. <a href="https://doi.org/10.1002/14651858.CD012450.pub2" rel="noopener">doi.org/10.1002/14651858.CD012450.pub2</a></li>
+      <li data-not-prose>Cochrane review, 2020. Epidural steroid injections. <a href="https://doi.org/10.1002/14651858.CD013577" rel="noopener">doi.org/10.1002/14651858.CD013577</a></li>
+      <li data-not-prose>Meta-analysis, 2024. Shrinkage of lumbar disc herniations without surgery. <a href="https://doi.org/10.1097/BSD.0000000000001490" rel="noopener">doi.org/10.1097/BSD.0000000000001490</a></li>
+      <li data-not-prose>Brinjikji and colleagues, 2015. Scan findings in people without pain. <a href="https://doi.org/10.3174/ajnr.A4173" rel="noopener">doi.org/10.3174/ajnr.A4173</a></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="inner">
+    <img class="lockup" src="brand/cardone-horizontal-white.svg" alt="Cardone Medical Consulting" width="250" height="72">
+    <p>Pinched was created by M. Scott Cardone, MD, a physician board certified in emergency medicine and internal medicine, as a bedside teaching tool for patients.</p>
+    <p>The animation is a simplified illustration and is not a diagnostic tool. It is for educational use only, and it does not replace a visit with your own clinician. © 2027 Cardone Medical Consulting, LLC. All rights reserved.</p>
+    <p>Tip: tap Pause at any time to freeze the picture, and use ½ or ¼ speed to follow the motion more easily.</p>
+    <div class="ver" id="ver"></div>
+  </div>
+</footer>
+
+<dialog class="help" id="help" aria-labelledby="helph">
+  <div class="head">
+    <h2 id="helph">Get help now</h2>
+    <button type="button" id="helpclose">Close</button>
+  </div>
+  <div class="body">
+    <p>Some signs mean that back or leg pain needs care quickly.</p>
+    <div class="warn">
+      <h3 class="er">Go to an emergency department now</h3>
+      <p>Go now if you have any of these signs.</p>
+      <ul>
+        <li>You have numbness in the groin, the genitals or the inner thighs. This is called the saddle area.</li>
+        <li>You have new trouble starting or holding your urine, or you have lost control of your bowels.</li>
+        <li>You have weakness that is new, spreading or getting worse, or you have weakness in both legs.</li>
+      </ul>
+    </div>
+    <div class="soon">
+      <h3>Be seen promptly</h3>
+      <p>See a clinician promptly if any of these is true.</p>
+      <ul>
+        <li>You have a fever, a history of cancer, unexplained weight loss, a weakened immune system, or injected drug use.</li>
+        <li>Your pain began after a major fall or crash, or after a minor fall if your bones are fragile.</li>
+      </ul>
+    </div>
+    <p>If you are unsure, it is safer to be seen.</p>
+  </div>
+</dialog>
+
+<script src="version.js"></script>
+<script src="levels.js"></script>
+<script src="stories.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

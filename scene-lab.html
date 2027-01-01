@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pinched scene lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#F5F3EC;color:#1f2b2b;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4}
+header{background:#145C60;color:#F5F3EC;padding:10px 16px}
+header h1{margin:0;font-size:1.2rem}
+header p{margin:2px 0 0;color:#A7CEC7;font-size:.85rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:12px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.views{display:grid;grid-template-columns:40fr 40fr 22fr;gap:10px;align-items:start}
+.views figure{margin:0;background:#fff;border:1px solid #dfe3dd;border-radius:14px;padding:6px}
+.views figcaption{font-size:.75rem;color:#5f6b6a;text-transform:uppercase;letter-spacing:1px;padding:2px 6px}
+.views svg{display:block;width:100%;height:auto}
+.panel{background:#fff;border:1px solid #dfe3dd;border-radius:14px;padding:10px 12px;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}
+.row{display:grid;grid-template-columns:72px 1fr 52px;gap:8px;align-items:center;min-height:34px}
+.row label{font-weight:600}
+.row output{font-variant-numeric:tabular-nums;text-align:right;color:#5f6b6a}
+.row input[type=range]{width:100%;accent-color:#145C60}
+.row select{grid-column:2 / 4;font:inherit;padding:5px 8px;border:1px solid #dfe3dd;border-radius:8px;background:#fff}
+h2{font-size:.8rem;margin:10px 0 4px;color:#145C60;text-transform:uppercase;letter-spacing:1px}
+button{font:inherit;border:1px solid #145C60;background:#fff;color:#145C60;border-radius:999px;padding:7px 14px;cursor:pointer;min-height:40px}
+button[aria-pressed=true]{background:#145C60;color:#fff}
+pre{font-size:.72rem;background:#f6f8f6;border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word;margin:8px 0 0}
+:focus-visible{outline:3px solid #0c3436;outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pinched scene lab</h1>
+  <p>This page drives <code>scene.js</code> directly. Each control sets one field of the state.</p>
+</header>
+<main>
+  <div class="views">
+    <figure><figcaption>Side view</figcaption><svg id="side" role="img" aria-label="Side view of the lower spine"></svg></figure>
+    <figure><figcaption>View from above</figcaption><svg id="axial" role="img" aria-label="View of the disc from above"></svg></figure>
+    <figure><figcaption>Pain map</figcaption><svg id="map" role="img" aria-label="Pain map of the legs"></svg></figure>
+  </div>
+  <form class="panel" id="panel" onsubmit="return false">
+    <h2>Choices</h2>
+    <div id="choices"></div>
+    <h2>Numbers</h2>
+    <div id="numbers"></div>
+    <h2>Pose blend</h2>
+    <div id="mix"></div>
+    <h2>Clock</h2>
+    <div class="row"><label for="f-t">t</label><input type="range" id="f-t" min="0" max="20" step="0.01" value="0"><output id="o-t">0</output></div>
+    <p><button type="button" id="run" aria-pressed="false">Run the clock</button>
+       <button type="button" id="red" aria-pressed="false">Reduced motion</button>
+       <button type="button" id="reset">Reset</button></p>
+    <pre id="dump" aria-label="Current state"></pre>
+  </form>
+</main>
+<script src="scene.js"></script>
+<script>
+(function () {
+  "use strict";
+  var Scene = window.PinchedScene;
+  var state = {
+    level: "L5-S1", side: "R", flex: 0, load: 0.3, tear: 0, hern: 0, swell: 0, pain: 0, reach: 0,
+    pose: "stand", poseMix: null, cells: 0, tool: "none", toolK: 0, labels: "full", t: 0, reduced: false,
+    canal: 0, height: 1, slip: 0, zone: "paracentral"
+  };
+  var start = JSON.parse(JSON.stringify(state));
+  var choices = {
+    level: ["L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"],
+    side: ["L", "R"],
+    pose: Scene.poses,
+    tool: ["none", "injection", "surgery"],
+    labels: ["full", "few", "none"]
+  };
+  var numbers = {
+    flex: [-1, 1], load: [0, 1], tear: [0, 1], hern: [0, 4], swell: [0, 1], pain: [0, 1],
+    reach: [0, 1], cells: [0, 1], toolK: [0, 1], canal: [0, 1], height: [0, 1], slip: [0, 1]
+  };
+  var mix = { on: false, from: "stand", to: "bend", k: 0 };
+  var running = false, last = null;
+
+  function row(parent, name, control, out) {
+    var d = document.createElement("div"); d.className = "row";
+    var l = document.createElement("label"); l.textContent = name; l.htmlFor = control.id;
+    d.appendChild(l); d.appendChild(control); if (out) { d.appendChild(out); }
+    parent.appendChild(d);
+  }
+  function select(id, list, value, on) {
+    var s = document.createElement("select"); s.id = id;
+    list.forEach(function (v) { var o = document.createElement("option"); o.value = v; o.textContent = v; s.appendChild(o); });
+    s.value = value; s.addEventListener("change", function () { on(s.value); draw(); });
+    return s;
+  }
+  function slider(id, lo, hi, value, on) {
+    var r = document.createElement("input"), o = document.createElement("output");
+    r.type = "range"; r.id = id; r.min = lo; r.max = hi; r.step = 0.01; r.value = value;
+    o.textContent = value;
+    r.addEventListener("input", function () { on(+r.value); o.textContent = (+r.value).toFixed(2); draw(); });
+    return [r, o];
+  }
+  Object.keys(choices).forEach(function (k) {
+    row(document.getElementById("choices"), k, select("f-" + k, choices[k], state[k], function (v) { state[k] = v; }));
+  });
+  Object.keys(numbers).forEach(function (k) {
+    var s = slider("f-" + k, numbers[k][0], numbers[k][1], state[k], function (v) { state[k] = v; });
+    row(document.getElementById("numbers"), k, s[0], s[1]);
+  });
+  var mixBox = document.getElementById("mix");
+  row(mixBox, "use", select("f-mixon", ["no", "yes"], "no", function (v) { mix.on = v === "yes"; }));
+  row(mixBox, "from", select("f-from", Scene.poses, mix.from, function (v) { mix.from = v; }));
+  row(mixBox, "to", select("f-to", Scene.poses, mix.to, function (v) { mix.to = v; }));
+  var ks = slider("f-k", 0, 1, 0, function (v) { mix.k = v; });
+  row(mixBox, "k", ks[0], ks[1]);
+
+  var tIn = document.getElementById("f-t"), tOut = document.getElementById("o-t");
+  tIn.addEventListener("input", function () { state.t = +tIn.value; draw(); });
+  document.getElementById("run").addEventListener("click", function () {
+    running = !running; last = null; this.setAttribute("aria-pressed", running ? "true" : "false");
+    if (running) { requestAnimationFrame(tick); }
+  });
+  document.getElementById("red").addEventListener("click", function () {
+    state.reduced = !state.reduced; this.setAttribute("aria-pressed", state.reduced ? "true" : "false"); draw();
+  });
+  document.getElementById("reset").addEventListener("click", function () { location.reload(); });
+
+  function tick(now) {
+    if (!running) { return; }
+    if (last !== null) { state.t += Math.min(0.1, (now - last) / 1000); }
+    last = now; tIn.value = state.t % 20; draw();
+    requestAnimationFrame(tick);
+  }
+  function draw() {
+    state.poseMix = mix.on ? { from: mix.from, to: mix.to, k: mix.k } : null;
+    tOut.textContent = state.t.toFixed(2);
+    Scene.draw(state);
+    document.getElementById("dump").textContent = JSON.stringify(state);
+  }
+
+  /* A state can also be given in the address, for example
+     scene-lab.html#{"hern":3,"level":"L4-L5"}; this helps with screenshots. */
+  try {
+    if (location.hash.length > 2) {
+      var given = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+      Object.keys(given).forEach(function (k) {
+        state[k] = given[k];
+        var c = document.getElementById("f-" + k);
+        if (c) { c.value = given[k]; if (c.nextElementSibling && c.type === "range") { c.nextElementSibling.textContent = given[k]; } }
+      });
+      if (given.poseMix) { mix.on = true; mix.from = given.poseMix.from; mix.to = given.poseMix.to; mix.k = given.poseMix.k; }
+    }
+  } catch (err) { /* ignore a malformed address */ }
+
+  Scene.mount({ side: document.getElementById("side"), axial: document.getElementById("axial"), map: document.getElementById("map") });
+  window.labState = state; window.labDraw = draw;
+  draw();
+})();
+</script>
+</body>
+</html>
