@@ -680,17 +680,17 @@
     var epi = tf(lowV, lowD.D / 2 + SAC_X + SAC_W + 1, -lowD.H / 2 - 3);
     var outDir = unit(sub(entry, epi));
     var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
-    var adv = sstep(0, 0.45, s.toolK);
+    var adv = sstep(0, 0.35, s.toolK) * (1 - sstep(0.82, 1, s.toolK));
     var nTip = mix(entry, epi, adv);
     line(R.needleShaft, nTip, along(nTip, outDir, 92));
     line(R.needleHub, along(nTip, outDir, 92), along(nTip, outDir, 104));
-    var med = sstep(0.45, 1, s.toolK);
+    var med = sstep(0.35, 0.8, s.toolK), medOn = sstep(0.35, 0.5, s.toolK) * (1 - sstep(0.88, 1, s.toolK));
     var mc = mix(epi, Cn, 0.6);
     A(R.medicine, "cx", n2(mc[0])); A(R.medicine, "cy", n2(mc[1]));
     A(R.medicine, "r", n2((4 + 13 * med) * U));
-    A(R.medicine, "fill-opacity", n2(0.5 * sstep(0.45, 0.6, s.toolK)));
-    A(R.medicine, "stroke-opacity", n2(sstep(0.45, 0.6, s.toolK)));
-    op(R.needle, inj * sstep(0, 0.06, s.toolK));
+    A(R.medicine, "fill-opacity", n2(0.5 * medOn));
+    A(R.medicine, "stroke-opacity", n2(medOn));
+    op(R.needle, inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK)));
 
     var target = mix(apex, headC, e);
     var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
@@ -703,7 +703,7 @@
     }
     ell(R.surgPiece, along(sTip, sIn, 3), 3.4, 2.6, deg(Math.atan2(sOut[1], sOut[0])));
     op(R.surgPiece, sstep(0.48, 0.58, s.toolK));
-    op(R.surg, cut * sstep(0, 0.06, s.toolK));
+    op(R.surg, cut * sstep(0, 0.06, s.toolK) * (1 - sstep(0.93, 1, s.toolK)));
 
     /* ----- camera: ease toward the chosen level as the herniation appears ----- */
     var zk = sstep(0, 1, h), Z = 1 + 0.5 * zk;
@@ -1158,15 +1158,15 @@
     /* ----- tools ----- */
     var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
     var nTarget = [restAff[0] + sg * 16, restAff[1] + 1], nOut = [sg * 0.985, 0.17];
-    var nStart = along(nTarget, nOut, 150), nTip = mix(nStart, nTarget, sstep(0, 0.45, s.toolK));
+    var nStart = along(nTarget, nOut, 150), nTip = mix(nStart, nTarget, sstep(0, 0.35, s.toolK) * (1 - sstep(0.82, 1, s.toolK)));
     line(R.needleShaft, nTip, along(nTip, nOut, 120));
     line(R.needleHub, along(nTip, nOut, 120), along(nTip, nOut, 136));
-    op(R.needle, inj * sstep(0, 0.06, s.toolK));
-    var med = sstep(0.45, 1, s.toolK);
+    op(R.needle, inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK)));
+    var med = sstep(0.35, 0.8, s.toolK), medOn = sstep(0.35, 0.5, s.toolK) * (1 - sstep(0.88, 1, s.toolK));
     A(R.medicine, "cx", n2(lerp(nTarget[0], nowAff[0], 0.6))); A(R.medicine, "cy", n2(lerp(nTarget[1], nowAff[1], 0.6)));
     A(R.medicine, "r", n2(6 + 20 * med));
-    A(R.medicine, "fill-opacity", n2(0.5 * sstep(0.45, 0.6, s.toolK)));
-    op(R.medicine, inj * sstep(0.45, 0.6, s.toolK));
+    A(R.medicine, "fill-opacity", 0.5);
+    op(R.medicine, inj * medOn);
 
     var target = mix(Xa, headC, e), sEntry = [target[0] + sg * 6, 408];
     var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
@@ -1179,9 +1179,9 @@
     }
     ell(R.surgPiece, along(sTip, sIn, 4), 4.4, 3.4, deg(Math.atan2(sOut[1], sOut[0])));
     op(R.surgPiece, sstep(0.48, 0.58, s.toolK));
-    op(R.surg, cut * sstep(0, 0.06, s.toolK));
+    op(R.surg, cut * sstep(0, 0.06, s.toolK) * (1 - sstep(0.93, 1, s.toolK)));
     A(R.window, "x", n2(target[0] + sg * 6 - 11)); A(R.window, "y", n2(sy + 22));
-    op(R.window, cut * sstep(0, 0.12, s.toolK));
+    op(R.window, cut * sstep(0, 0.12, s.toolK) * (1 - sstep(0.9, 1, s.toolK)));
 
     /* ----- labels ----- */
     var full = s.labels === "full" ? 1 : 0, few = s.labels === "few" ? 1 : 0;

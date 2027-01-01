@@ -642,7 +642,8 @@ var Guard = { on: false, random: 0, clock: 0, timers: 0, network: 0, notes: [] }
               bad.push("Story " + (si + 1) + ": " + f + " jumps at " + t.toFixed(2) + " s.");
             }
           }
-          if (cur.tool !== prev.tool && Math.max(cur.toolK, prev.toolK) > 0.02) {
+          /* a tool is out of the picture at toolK 0 and at toolK 1, so it may change only there */
+          if (cur.tool !== prev.tool && Math.min(cur.toolK, 1 - cur.toolK) > 0.02) {
             bad.push("Story " + (si + 1) + ": the tool changes at " + t.toFixed(2) + " s while it is showing.");
           }
           var pa = prev.poseMix ? (prev.poseMix.k < 0.02 ? prev.poseMix.from : prev.poseMix.k > 0.98 ? prev.poseMix.to : null) : prev.pose;
@@ -703,7 +704,13 @@ var Guard = { on: false, random: 0, clock: 0, timers: 0, network: 0, notes: [] }
     var list = [];
     (window.PinchedStories || []).forEach(function (st, si) {
       list.push({ where: "Story " + (si + 1) + " title", text: st.title, sentence: false });
-      st.steps.forEach(function (step, i) { list.push({ where: "Story " + (si + 1) + " step " + (i + 1), text: step.caption, sentence: true }); });
+      st.steps.forEach(function (step, i) {
+        (window.PinchedLevels || [null]).forEach(function (lv) {
+          var txt = Core.fillCaption(step.caption, lv);
+          if (/[{}]/.test(txt)) { list.push({ where: "Story " + (si + 1) + " step " + (i + 1), text: "An unknown {name} is left in: " + txt + " \u2014", sentence: false }); }
+          list.push({ where: "Story " + (si + 1) + " step " + (i + 1), text: txt, sentence: true });
+        });
+      });
     });
     (window.PinchedLevels || []).forEach(function (lv) {
       list.push({ where: lv.id + " path", text: lv.path, sentence: false });

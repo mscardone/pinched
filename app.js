@@ -156,10 +156,16 @@
     return out;
   }
 
+  /* Fill {level}, {root} and {path} in a caption from one entry of levels.js. */
+  function fillCaption(text, lv) {
+    if (!lv) { return text; }
+    return String(text).replace(/\{level\}/g, lv.id).replace(/\{root\}/g, lv.root).replace(/\{path\}/g, lv.path);
+  }
+
   window.PinchedCore = {
     DEFAULTS: DEFAULTS, LEVELS: LEVEL_IDS, POSES: POSES, TOOLS: TOOLS, NUM: NUM, RANGE: RANGE,
     storyDuration: storyDuration, stepStart: stepStart, stepAt: stepAt,
-    evalStory: evalStory, explore: explore, textProblems: textProblems
+    evalStory: evalStory, explore: explore, textProblems: textProblems, fillCaption: fillCaption
   };
 
   /* ------------------------------------------------------------------- page */
@@ -326,7 +332,6 @@
     hide($("storypanel"), U.mode !== "story");
     hide($("explorepanel"), U.mode !== "explore");
     each("[data-mode]", function (b) { pressed(b, b.getAttribute("data-mode") === U.mode); });
-    each("[data-view]", function (b) { pressed(b, b.getAttribute("data-view") === U.view); });
     each("[data-speed]", function (b) { pressed(b, +b.getAttribute("data-speed") === U.speed); });
     each("[data-labels]", function (b) { pressed(b, b.getAttribute("data-labels") === U.labels); });
     each("[data-level]", function (b) { pressed(b, b.getAttribute("data-level") === U.level); });
@@ -334,14 +339,14 @@
     each("[data-story]", function (b) { pressed(b, U.mode === "story" && +b.getAttribute("data-story") === U.story); });
     each("[data-hern]", function (b) { pressed(b, +b.getAttribute("data-hern") === Math.round(U.ex.hern)); });
     each("[data-quick]", function (b) { pressed(b, b.getAttribute("data-quick") === U.ex.quick); });
-    if (set($("views"), "view", U.view)) { $("views").setAttribute("data-view", U.view); }
     text($("levelsum"), levelSummary());
     text($("sidenote"), "The " + (U.side === "L" ? "left" : "right") + " leg is shown.");
 
     if (st) {
       at = stepAt(st, U.time);
       text($("steplbl"), (U.story + 1) + ". " + st.title + ", step " + (at.index + 1) + " of " + st.steps.length);
-      text($("caption"), st.steps[at.index].caption);
+      text($("caption"), fillCaption(st.steps[at.index].caption, level()));
+      if (set($("views"), "stepkey", U.story + ":" + at.index) && st.steps[at.index].view) { U.view = st.steps[at.index].view; }
       if (set($("scrub"), "max", storyDuration(st))) { $("scrub").max = storyDuration(st); }
       if (document.activeElement !== $("scrub") || U.playing) { $("scrub").value = U.time; }
       if (set($("scrub"), "step", at.index + "/" + U.story)) {
@@ -353,11 +358,14 @@
         ticks.innerHTML = html;
       }
     } else {
+      set($("views"), "stepkey", "");
       text($("steplbl"), "Explore: a typical pattern");
       text($("caption"), exploreCaption());
       if (document.activeElement !== $("f-flex")) { $("f-flex").value = U.ex.flex; }
       if (document.activeElement !== $("f-load")) { $("f-load").value = U.ex.load; }
     }
+    each("[data-view]", function (b) { pressed(b, b.getAttribute("data-view") === U.view); });
+    if (set($("views"), "view", U.view)) { $("views").setAttribute("data-view", U.view); }
   }
 
   function setMode(mode) {
@@ -428,6 +436,7 @@
       if ((m = /^story-(\d+)$/.exec(parts[i])) && STORIES[+m[1] - 1]) { pickStory(+m[1] - 1, play); done = true; }
       else if ((m = /^level-(L\d-[LS]\d)$/.exec(parts[i])) && LEVEL_IDS.indexOf(m[1]) >= 0) { setLevel(m[1]); done = true; }
       else if ((m = /^side-([LR])$/.exec(parts[i]))) { U.side = m[1]; done = true; }
+      else if (parts[i] === "help") { openHelp(); }
       else if ((m = /^explore-(\d)$/.exec(parts[i])) && +m[1] <= 4) {
         setMode("explore"); soften(); U.ex.hern = +m[1]; done = true;
       }
@@ -513,6 +522,10 @@
       else if (ev.key === "ArrowLeft" && story()) { ev.preventDefault(); prevStep(); }
     });
 
+    if ($("help")) {
+      /* a click on the dimmed page behind the panel closes it */
+      $("help").addEventListener("click", function (ev) { if (ev.target === this) { closeHelp(); } });
+    }
     window.addEventListener("hashchange", function () { applyLink(location.hash, false); });
     document.addEventListener("visibilitychange", function () { last = 0; if (!document.hidden) { kick(); } });
 
@@ -529,18 +542,19 @@
     }
   }
 
-  var helpOpener = null;
+  /* The Get help now panel. It pauses the animation while it is open. */
   function openHelp() {
     var d = $("help");
-    if (!d) { return; }
-    helpOpener = document.activeElement;
+    if (!d || d.open) { return; }
+    U.playing = false; U.stopAt = null; kick();
     if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); }
+    $("helpclose").focus();
   }
   function closeHelp() {
     var d = $("help");
     if (!d) { return; }
     if (d.close) { d.close(); } else { d.removeAttribute("open"); }
-    if (helpOpener && helpOpener.focus) { helpOpener.focus(); }
+    $("helpbtn").focus();
   }
 
   Scene.mount({ side: $("side"), axial: $("axial"), map: $("map") });

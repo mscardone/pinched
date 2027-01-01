@@ -112,6 +112,20 @@ main{max-width:600px;margin:0 auto;padding:0 12px 40px}
 .levelsum{margin:0;padding:6px 12px 2px;font-size:.95rem}
 .levelnote{margin:0;padding:2px 12px 12px;font-size:.86rem;color:var(--muted)}
 
+dialog.help{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.help::backdrop{background:rgba(12,52,54,.6)}
+dialog.help .head{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+dialog.help .head h2{margin:0;font-size:1.3rem;flex:1 1 auto}
+dialog.help .head button{border:2px solid #fff;background:transparent;color:#fff;border-radius:999px;min-height:44px;min-width:44px;padding:6px 14px;font-weight:700;cursor:pointer}
+dialog.help .head :focus-visible{outline-color:#fff}
+dialog.help .body{padding:6px 16px 16px;overflow:auto}
+dialog.help h3{margin:14px 0 4px;font-size:1.05rem;color:var(--teal-ink)}
+dialog.help h3.er{color:#8e2417}
+dialog.help ul{margin:6px 0;padding-left:1.2em}
+dialog.help li{margin:6px 0}
+dialog.help .warn{background:var(--red-soft);border-left:4px solid var(--red);padding:2px 12px 6px;border-radius:8px;margin:10px 0}
+dialog.help .soon{background:var(--sea-light);border-left:4px solid var(--teal);padding:2px 12px 6px;border-radius:8px;margin:10px 0}
+
 footer{background:var(--teal);color:#e6efed;padding:24px 16px 34px;margin-top:30px;font-size:.85rem}
 footer .inner{max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
 footer .lockup{width:250px;height:auto}
@@ -238,6 +252,34 @@ footer a{color:var(--sea)}
     <p>Tip: tap Pause at any time to freeze the picture, and use ½ or ¼ speed to follow the motion more easily.</p>
   </div>
 </footer>
+
+<dialog class="help" id="help" aria-labelledby="helph">
+  <div class="head">
+    <h2 id="helph">Get help now</h2>
+    <button type="button" id="helpclose">Close</button>
+  </div>
+  <div class="body">
+    <p>Some signs mean that back or leg pain needs care quickly.</p>
+    <div class="warn">
+      <h3 class="er">Go to an emergency department now</h3>
+      <p>Go now if you have any of these signs.</p>
+      <ul>
+        <li>You have numbness in the groin, the genitals or the inner thighs. This is called the saddle area.</li>
+        <li>You have new trouble starting or holding your urine, or you have lost control of your bowels.</li>
+        <li>You have weakness that is new, spreading or getting worse, or you have weakness in both legs.</li>
+      </ul>
+    </div>
+    <div class="soon">
+      <h3>Be seen promptly</h3>
+      <p>See a clinician promptly if any of these is true.</p>
+      <ul>
+        <li>You have a fever, a history of cancer, unexplained weight loss, a weakened immune system, or injected drug use.</li>
+        <li>Your pain began after a major fall or crash, or after a minor fall if your bones are fragile.</li>
+      </ul>
+    </div>
+    <p>If you are unsure, it is safer to be seen.</p>
+  </div>
+</dialog>
 
 <script src="version.js"></script>
 <script src="levels.js"></script>
