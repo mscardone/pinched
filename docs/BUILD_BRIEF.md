@@ -115,7 +115,7 @@ Say that most herniations occur at L4-L5 and L5-S1, and that real pain maps over
 - Fever, a history of cancer, unexplained weight loss, a weakened immune system, or injected drug use
 - A major fall or crash, or a minor fall in someone with fragile bones
 
-Tell the viewer to go to an emergency department for the first three items, and to be seen promptly for the others.
+Tell the viewer to go to an emergency department for every item on this list.
 
 ### Scans
 
