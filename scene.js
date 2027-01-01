@@ -690,7 +690,8 @@
     A(R.medicine, "r", n2((4 + 13 * med) * U));
     A(R.medicine, "fill-opacity", n2(0.5 * medOn));
     A(R.medicine, "stroke-opacity", n2(medOn));
-    op(R.needle, inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK)));
+    var needleOn = inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK));
+    op(R.needle, needleOn);
 
     var target = mix(apex, headC, e);
     var goIn = sstep(0, 0.4, s.toolK) * (1 - sstep(0.55, 1, s.toolK));
@@ -703,7 +704,8 @@
     }
     ell(R.surgPiece, along(sTip, sIn, 3), 3.4, 2.6, deg(Math.atan2(sOut[1], sOut[0])));
     op(R.surgPiece, sstep(0.48, 0.58, s.toolK));
-    op(R.surg, cut * sstep(0, 0.06, s.toolK) * (1 - sstep(0.93, 1, s.toolK)));
+    var surgOn = cut * sstep(0, 0.06, s.toolK) * (1 - sstep(0.93, 1, s.toolK));
+    op(R.surg, surgOn);
 
     /* ----- camera: ease toward the chosen level as the herniation appears ----- */
     var zk = sstep(0, 1, h), Z = 1 + 0.5 * zk;
@@ -727,6 +729,26 @@
       { l: R.right[3], a: scr(affRoot[affRoot.length - 9]), on: any }
     ];
     var boxes = layoutColumn(Lset, -1).concat(layoutColumn(Rset, 1));
+
+    /* a label fades while a tool passes over it, and returns when the tool leaves */
+    var tools = [[scr(nTip), scr(along(nTip, outDir, 104)), needleOn],
+                 [scr(along(sTip, sOut, 3)), scr(along(sTip, sOut, 135)), surgOn]];
+    Lset.concat(Rset).forEach(function (it) {
+      if (!it.on || !it.box) { return; }
+      var keep = 1, j, m, pt, dx, dy, dist;
+      for (j = 0; j < tools.length; j++) {
+        if (tools[j][2] <= 0) { continue; }
+        dist = 1e9;
+        for (m = 0; m <= 28; m++) {
+          pt = mix(tools[j][0], tools[j][1], m / 28);
+          dx = Math.max(it.box[0] - pt[0], 0, pt[0] - it.box[2]);
+          dy = Math.max(it.box[1] - pt[1], 0, pt[1] - it.box[3]);
+          dist = Math.min(dist, Math.sqrt(dx * dx + dy * dy));
+        }
+        keep = Math.min(keep, 1 - tools[j][2] * (1 - sstep(3, 14, dist)));
+      }
+      op(it.l.el, keep); op(it.l.line, 0.85 * keep);
+    });
 
     /* vertebra names fade out where a label comes close, so text never overlaps */
     for (i = 0; i < 7; i++) {
@@ -788,7 +810,8 @@
       A(it.l.el, "x", n2(tx)); A(it.l.el, "y", n2(it.y));
       line(it.l.line, [x, it.y - 4], it.a);
       op(it.l.el, 1); op(it.l.line, 0.85);
-      boxes.push(dir < 0 ? [tx - w, it.y - 11, tx, it.y + 4] : [tx, it.y - 11, tx + w, it.y + 4]);
+      it.box = dir < 0 ? [tx - w, it.y - 11, tx, it.y + 4] : [tx, it.y - 11, tx + w, it.y + 4];
+      boxes.push(it.box);
     }
     return boxes;
   }
@@ -948,6 +971,10 @@
     return { my: my, sacCy: sacCy, fy: sacCy + 12 };
   }
 
+  /* how the artwork group is enlarged inside the 400 by 400 frame */
+  var AX_S = 1.25, AX_DX = -50, AX_DY = -72.5;
+  function axView(x, y) { return [x * AX_S + AX_DX, y * AX_S + AX_DY]; }
+
   var AXI = null;
 
   function buildAxial(svg) {
@@ -956,47 +983,50 @@
     gradient(defs, "pinched-bone-a", 0, 0, 1, 1, [[0, "#fcf6e6"], [1, "#e8d8b2"]]);
     dotPattern(defs, "pinched-dots-axial");
     var bone = { fill: "url(#pinched-bone-a)", stroke: COL.boneLine, "stroke-width": 1.3, "stroke-linejoin": "round" };
-    R.canal = E("path", { fill: "#fbf7ea" }, svg);
-    R.arch = E("path", bone, svg);
-    R.sap = [E("path", bone, svg), E("path", bone, svg)];
-    R.window = E("rect", { width: 22, height: 26, rx: 6, fill: "#fbf7ea", stroke: COL.boneLine, "stroke-width": 1, "stroke-dasharray": "2.5 2" }, svg);
-    R.disc = E("path", { fill: COL.ann, stroke: COL.annLine, "stroke-width": 1.4, "stroke-linejoin": "round" }, svg);
+    /* The artwork is drawn at its own scale and enlarged as one group, so that
+       the disc fills the frame. Labels stay outside the group at full size. */
+    var art = R.art = E("g", { transform: "matrix(" + [AX_S, 0, 0, AX_S, AX_DX, AX_DY] + ")" }, svg);
+    R.canal = E("path", { fill: "#fbf7ea" }, art);
+    R.arch = E("path", bone, art);
+    R.sap = [E("path", bone, art), E("path", bone, art)];
+    R.window = E("rect", { width: 22, height: 26, rx: 6, fill: "#fbf7ea", stroke: COL.boneLine, "stroke-width": 1, "stroke-dasharray": "2.5 2" }, art);
+    R.disc = E("path", { fill: COL.ann, stroke: COL.annLine, "stroke-width": 1.4, "stroke-linejoin": "round" }, art);
     R.rings = [];
     for (k = 0; k < 5; k++) {
-      R.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.9, opacity: 0.8 }, svg));
+      R.rings.push(E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 0.9, opacity: 0.8 }, art));
     }
     R.tears = [];
     for (k = 0; k < 3; k++) {
-      R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg));
+      R.tears.push(E("path", { fill: "none", stroke: COL.tear, "stroke-width": 1.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, art));
     }
-    R.nucLine = E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.2 }, svg);
-    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, svg);
-    R.nuc = E("ellipse", { fill: COL.nuc }, svg);
-    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, svg);
-    R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.8, "stroke-linejoin": "round" }, svg);
-    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.3, "stroke-linejoin": "round" }, svg);
-    R.conus = E("ellipse", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1 }, svg);
+    R.nucLine = E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.2 }, art);
+    R.tongueLine = E("path", { fill: "none", stroke: COL.nucLine, "stroke-linecap": "round" }, art);
+    R.nuc = E("ellipse", { fill: COL.nuc }, art);
+    R.tongueFill = E("path", { fill: "none", stroke: COL.nuc, "stroke-linecap": "round" }, art);
+    R.wallOver = E("path", { fill: "none", stroke: COL.annLine, "stroke-width": 1.8, "stroke-linejoin": "round" }, art);
+    R.sac = E("path", { fill: COL.sac, stroke: COL.sacLine, "stroke-width": 1.3, "stroke-linejoin": "round" }, art);
+    R.conus = E("ellipse", { fill: COL.cord, stroke: COL.cordLine, "stroke-width": 1 }, art);
     R.dots = [];
     for (k = 0; k < 14; k++) {
-      R.dots.push(E("circle", { r: 2.1, fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 0.8 }, svg));
+      R.dots.push(E("circle", { r: 2.1, fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 0.8 }, art));
     }
-    R.medicine = E("circle", { fill: COL.med, stroke: COL.medLine, "stroke-width": 1.3, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }, svg);
-    R.halo = E("circle", { fill: COL.red, stroke: COL.redDark, "stroke-width": 1.5, "stroke-dasharray": "0.1 3.6", "stroke-linecap": "round" }, svg);
-    R.haloDots = E("circle", { fill: "url(#pinched-dots-axial)" }, svg);
-    R.ring = E("circle", { fill: "none", stroke: COL.red, "stroke-width": 2.2 }, svg);
-    R.root = [E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, svg),
-              E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, svg)];
-    R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, svg), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, svg)];
-    R.blobFill = [E("ellipse", { fill: COL.nuc }, svg), E("ellipse", { fill: COL.nuc }, svg)];
-    R.blobCore = [E("ellipse", { fill: COL.nuc }, svg), E("ellipse", { fill: COL.nuc }, svg)];
+    R.medicine = E("circle", { fill: COL.med, stroke: COL.medLine, "stroke-width": 1.3, "stroke-dasharray": "0.1 3.2", "stroke-linecap": "round" }, art);
+    R.halo = E("circle", { fill: COL.red, stroke: COL.redDark, "stroke-width": 1.5, "stroke-dasharray": "0.1 3.6", "stroke-linecap": "round" }, art);
+    R.haloDots = E("circle", { fill: "url(#pinched-dots-axial)" }, art);
+    R.ring = E("circle", { fill: "none", stroke: COL.red, "stroke-width": 2.2 }, art);
+    R.root = [E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, art),
+              E("ellipse", { fill: COL.nerve, stroke: COL.nerveLine, "stroke-width": 1.4 }, art)];
+    R.blobLine = [E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, art), E("ellipse", { fill: "none", stroke: COL.nucLine, "stroke-width": 2.8 }, art)];
+    R.blobFill = [E("ellipse", { fill: COL.nuc }, art), E("ellipse", { fill: COL.nuc }, art)];
+    R.blobCore = [E("ellipse", { fill: COL.nuc }, art), E("ellipse", { fill: COL.nuc }, art)];
     R.cells = [];
     for (k = 0; k < 10; k++) {
-      R.cells.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.2 }, svg));
+      R.cells.push(E("circle", { r: 2.6, fill: "#ffffff", stroke: COL.teal, "stroke-width": 1.2 }, art));
     }
-    R.needle = E("g", null, svg);
+    R.needle = E("g", null, art);
     R.needleShaft = E("line", { stroke: COL.steel, "stroke-width": 1.7, "stroke-linecap": "round" }, R.needle);
     R.needleHub = E("line", { stroke: COL.teal, "stroke-width": 6, "stroke-linecap": "round" }, R.needle);
-    R.surg = E("g", null, svg);
+    R.surg = E("g", null, art);
     R.surgShaft = E("line", { stroke: COL.steel, "stroke-width": 3, "stroke-linecap": "round" }, R.surg);
     R.surgJaw = [E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg), E("line", { stroke: COL.steel, "stroke-width": 2.2, "stroke-linecap": "round" }, R.surg)];
     R.surgPiece = E("ellipse", { fill: COL.nuc, stroke: COL.nucLine, "stroke-width": 1 }, R.surg);
@@ -1159,8 +1189,8 @@
     var inj = s.tool === "injection" ? 1 : 0, cut = s.tool === "surgery" ? 1 : 0;
     var nTarget = [restAff[0] + sg * 16, restAff[1] + 1], nOut = [sg * 0.985, 0.17];
     var nStart = along(nTarget, nOut, 150), nTip = mix(nStart, nTarget, sstep(0, 0.35, s.toolK) * (1 - sstep(0.82, 1, s.toolK)));
-    line(R.needleShaft, nTip, along(nTip, nOut, 120));
-    line(R.needleHub, along(nTip, nOut, 120), along(nTip, nOut, 136));
+    line(R.needleShaft, nTip, along(nTip, nOut, 88));
+    line(R.needleHub, along(nTip, nOut, 88), along(nTip, nOut, 101));
     op(R.needle, inj * sstep(0, 0.06, s.toolK) * (1 - sstep(0.94, 1, s.toolK)));
     var med = sstep(0.35, 0.8, s.toolK), medOn = sstep(0.35, 0.5, s.toolK) * (1 - sstep(0.88, 1, s.toolK));
     A(R.medicine, "cx", n2(lerp(nTarget[0], nowAff[0], 0.6))); A(R.medicine, "cy", n2(lerp(nTarget[1], nowAff[1], 0.6)));
@@ -1195,13 +1225,21 @@
       }
       op(L.el, on ? 1 : 0);
     }
+    /* Label positions are in view units. Leader ends follow the enlarged artwork. */
     var away = -sg, aAway = away > 0 ? "start" : "end", aNear = sg > 0 ? "start" : "end";
-    put("Disc wall", 200 + away * 118, 44, away > 0 ? "start" : "end", 200 + away * 74, AX.cy - 38, full || few);
-    put("Soft center", 200 + away * 4, AX.cy - 4, "middle", null, null, full);
-    put("Nerve root", nowAff[0] + sg * 34, nowAff[1] - 12, aNear, nowAff[0] + sg * 7, nowAff[1] - 3, full || few);
-    put("Nerve sac", 200 + away * 100, sy - 22, aAway, 200 + away * 24, sy - 2, full);
-    put("Facet joint", 200 + away * 102, sy + 44, aAway, 200 + away * 70, sy + 20, full);
-    put("Lamina", 200 + away * 74, sy + 72, aAway, 200 + away * 40, sy + 40, full);
+    var vRoot = axView(nowAff[0], nowAff[1]), v;
+    v = axView(200 + away * 74, AX.cy - 38);
+    put("Disc wall", 200 + away * 120, 46, aAway, v[0], v[1], full || few);
+    v = axView(200 + away * 4, AX.cy);
+    put("Soft center", v[0], v[1] - 3, "middle", null, null, full);
+    v = axView(nowAff[0] + sg * 7, nowAff[1] - 3);
+    put("Nerve root", vRoot[0] + sg * 42, vRoot[1] - 15, aNear, v[0], v[1], full || few);
+    v = axView(200 + away * 24, sy - 2);
+    put("Nerve sac", 200 + away * 124, axView(0, sy - 22)[1], aAway, v[0], v[1], full);
+    v = axView(200 + away * 70, sy + 20);
+    put("Facet joint", 200 + away * 120, axView(0, sy + 44)[1], aAway, v[0], v[1], full);
+    v = axView(200 + away * 40, sy + 40);
+    put("Lamina", 200 + away * 94, axView(0, sy + 72)[1], aAway, v[0], v[1], full);
   }
 
   /* =====================================================================
