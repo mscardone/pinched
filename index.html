@@ -41,7 +41,21 @@ header.top .title span{font-size:.64rem;color:var(--sea);letter-spacing:1.4px;te
 
 main{max-width:600px;margin:0 auto;padding:0 12px 40px}
 @media(min-width:900px){main{max-width:980px}}
-@media(min-width:1180px){main{max-width:1240px}.demo{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.demo .sidecol{position:sticky;top:76px}}
+@media(min-width:1180px){
+  main{max-width:1240px}
+  .demo{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto 1fr;grid-template-areas:"stage mode" "level mode";gap:12px 16px;align-items:start;margin:12px 0}
+  .demo .stagecol,.demo .sidecol{display:contents}
+  .demo .card{margin:0}
+  #stagecard{grid-area:stage}
+  #modecard{grid-area:mode}
+  #levelcard{grid-area:level;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"head head" "chips sum" "leg sum" "note note";column-gap:8px;align-items:start}
+  #levelcard .pad{grid-area:head}
+  #levelchips{grid-area:chips;flex-wrap:nowrap}
+  #levelcard .legrow{grid-area:leg}
+  #levelsum{grid-area:sum;padding-top:8px}
+  #levelcard .levelnote{grid-area:note;padding-top:6px}
+}
+@media(min-width:1180px) and (min-height:720px){#modecard{position:sticky;top:76px}}
 @media(min-width:900px) and (max-width:1179px){.demo .sidecol{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.04);margin:12px 0;overflow:hidden}
@@ -257,7 +271,7 @@ footer .ver{color:var(--sea);font-size:.78rem}
 <section class="card" id="levelcard" aria-labelledby="levelh">
   <div class="pad"><h2 id="levelh">Which disc</h2></div>
   <div class="levelrow chips" id="levelchips" role="group" aria-labelledby="levelh"></div>
-  <div class="levelrow">
+  <div class="levelrow legrow">
     <span class="seg" role="group" aria-label="Which leg">
       <button type="button" data-side="L" id="side-L" aria-pressed="false">Left leg</button>
       <button type="button" data-side="R" id="side-R" aria-pressed="true">Right leg</button>
